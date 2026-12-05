@@ -5,7 +5,6 @@ import { useState } from "react";
 import {
   KeyRound,
   Store,
-  Lock,
   CheckCircle2,
   Trash2,
   ExternalLink,
@@ -39,11 +38,8 @@ export function SettingsClient({
   );
 
   const [apiKey, setApiKey] = useState("");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
   const [savingStudio, setSavingStudio] = useState(false);
   const [savingKey, setSavingKey] = useState(false);
-  const [savingPass, setSavingPass] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   function pushToast(type: ToastItem["type"], message: string) {
@@ -132,34 +128,6 @@ export function SettingsClient({
     }
   }
 
-  async function savePassword(e: React.FormEvent) {
-    e.preventDefault();
-    setSavingPass(true);
-    try {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          current_password: currentPassword,
-          new_password: newPassword,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      setSettings(data.settings);
-      setCurrentPassword("");
-      setNewPassword("");
-      pushToast("success", "Đã đổi mật khẩu quản trị thành công!");
-    } catch (err) {
-      pushToast(
-        "error",
-        err instanceof Error ? err.message : "Đổi mật khẩu thất bại."
-      );
-    } finally {
-      setSavingPass(false);
-    }
-  }
-
   return (
     <div className="min-h-screen flex flex-col">
       <TopNav studioName={settings.studio_name} />
@@ -172,7 +140,7 @@ export function SettingsClient({
               className="mt-1 text-sm"
               style={{ color: "var(--text-secondary)" }}
             >
-              Tuỳ chỉnh trang chủ Portfolio, thông tin liên hệ, Google Drive API và mật khẩu.
+              Tuỳ chỉnh trang chủ Portfolio, thông tin liên hệ và Google Drive API.
             </p>
           </div>
           <Link
@@ -467,77 +435,6 @@ export function SettingsClient({
                 </li>
               </ol>
             </div>
-          </section>
-
-          {/* Change Admin Password */}
-          <section
-            className="rounded-2xl border p-6"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <div className="flex items-center gap-2.5 mb-4">
-              <Lock className="h-5 w-5 text-[#ef4444]" />
-              <div>
-                <h2 className="text-base font-bold">Đổi mật khẩu quản trị</h2>
-                <p
-                  className="text-xs mt-0.5"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  Trình duyệt của bạn tự ghi nhớ đăng nhập 1 năm — chỉ cần đăng nhập 1 lần duy nhất.
-                </p>
-                {settings.using_default_password && (
-                  <p className="text-xs text-amber-400 mt-1">
-                    Bạn đang dùng mật khẩu mặc định (admin123). Hãy đổi ngay để chỉ mình bạn quản lý được web.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <form onSubmit={savePassword} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="password"
-                  required
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="Mật khẩu hiện tại"
-                  className="rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
-                  style={{
-                    backgroundColor: "var(--bg-surface-2)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
-                  className="rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
-                  style={{
-                    backgroundColor: "var(--bg-surface-2)",
-                    borderColor: "var(--border-subtle)",
-                    color: "var(--text-primary)",
-                  }}
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={savingPass}
-                className="inline-flex items-center gap-2 rounded-xl border px-5 py-2.5 text-sm font-semibold hover:bg-white/10 disabled:opacity-60 cursor-pointer"
-                style={{
-                  borderColor: "var(--border-strong)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                {savingPass && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>Cập nhật mật khẩu</span>
-              </button>
-            </form>
           </section>
         </div>
       </main>

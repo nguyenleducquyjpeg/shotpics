@@ -6,13 +6,10 @@ import {
   Images,
   Phone,
   MessageCircle,
-  Lock,
   Sparkles,
-  LayoutDashboard,
 } from "lucide-react";
 import {
   getPublicStudioProfile,
-  isAdminAuthenticated,
   listPublicPortfolioAlbums,
 } from "@/lib/db";
 import { getClientPhotoUrl } from "@/lib/client-utils";
@@ -44,10 +41,9 @@ function normalizeZaloUrl(input: string): string {
 }
 
 export default async function PortfolioHomePage() {
-  const [profile, albums, isAdmin] = await Promise.all([
+  const [profile, albums] = await Promise.all([
     getPublicStudioProfile(),
     listPublicPortfolioAlbums(),
-    isAdminAuthenticated(),
   ]);
 
   const heroCover = albums.find((a) => a.cover_photo)?.cover_photo ?? null;
@@ -90,15 +86,6 @@ export default async function PortfolioHomePage() {
               >
                 Liên hệ
               </a>
-            )}
-            {isAdmin && (
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#e53935] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-red-600/25 hover:bg-[#ef4444] transition-colors"
-              >
-                <LayoutDashboard className="h-3.5 w-3.5" />
-                <span>Quản lý Album</span>
-              </Link>
             )}
           </nav>
         </div>
@@ -205,19 +192,8 @@ export default async function PortfolioHomePage() {
               Bộ sưu tập đang được cập nhật
             </h3>
             <p className="mt-1.5 max-w-md mx-auto text-sm text-zinc-400">
-              {isAdmin
-                ? 'Vào Quản lý Album và bật nút "Đưa lên Portfolio" ở bất kỳ album nào để hiển thị công khai tại đây.'
-                : "Các bộ ảnh nổi bật của studio sẽ sớm được đăng tải tại đây."}
+              Các bộ ảnh nổi bật của studio sẽ sớm được đăng tải tại đây.
             </p>
-            {isAdmin && (
-              <Link
-                href="/dashboard"
-                className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#e53935] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#ef4444]"
-              >
-                <LayoutDashboard className="h-4 w-4" />
-                <span>Mở Quản lý Album</span>
-              </Link>
-            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -335,19 +311,12 @@ export default async function PortfolioHomePage() {
         )}
       </main>
 
-      {/* Footer with discreet Admin link */}
+      {/* Footer */}
       <footer className="border-t border-white/10 py-6">
-        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8 text-xs text-zinc-500">
+        <div className="mx-auto flex max-w-[1360px] items-center justify-center px-4 sm:px-6 lg:px-8 text-xs text-zinc-500">
           <span>
             © {new Date().getFullYear()} {profile.studio_name}. All rights reserved.
           </span>
-          <Link
-            href={isAdmin ? "/dashboard" : "/login"}
-            className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-300 transition-colors"
-          >
-            <Lock className="h-3 w-3" />
-            <span>{isAdmin ? "Quản lý" : "Admin"}</span>
-          </Link>
         </div>
       </footer>
     </div>

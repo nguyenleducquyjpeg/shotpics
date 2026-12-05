@@ -1,12 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   Sun,
   Moon,
-  LogOut,
   Settings,
   Images,
   CheckCheck,
@@ -15,7 +14,7 @@ import {
 } from "lucide-react";
 
 export function TopNav({
-  studioName = "Shotpics",
+  studioName = "Quy Studio",
   albumCount,
   lockedCount,
 }: {
@@ -24,7 +23,6 @@ export function TopNav({
   lockedCount?: number;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
 
   useEffect(() => {
@@ -47,12 +45,6 @@ export function TopNav({
     } else {
       document.documentElement.removeAttribute("data-theme");
     }
-  }
-
-  async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
   }
 
   const isAlbums =
@@ -175,21 +167,6 @@ export function TopNav({
             ) : (
               <Moon className="h-4 w-4" />
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="flex h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors hover:border-red-500/40 hover:text-red-400 cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-            title="Đăng xuất"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Đăng xuất</span>
           </button>
         </div>
       </div>
