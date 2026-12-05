@@ -21,7 +21,7 @@ export function createSessionToken(secret: string): string {
     JSON.stringify({
       role: "admin",
       iat: Date.now(),
-      exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+      exp: Date.now() + 365 * 24 * 60 * 60 * 1000,
     })
   ).toString("base64url");
   const sig = crypto

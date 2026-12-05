@@ -34,6 +34,7 @@ export async function POST(request: Request) {
       drive_folder_url?: string;
       max_selections?: number | string | null;
       expires_at?: string | null;
+      is_public_portfolio?: boolean;
     };
 
     if (body.mode === "demo") {
@@ -45,6 +46,7 @@ export async function POST(request: Request) {
         source: "demo",
         max_selections: DEMO_ALBUM_PRESET.max_selections,
         expires_at: null,
+        is_public_portfolio: true,
       });
 
       const syncStats = await syncAlbumPhotos(album.id, DEMO_ALBUM_PRESET.photos);
@@ -102,6 +104,7 @@ export async function POST(request: Request) {
       source: "google_drive",
       max_selections: maxSelections,
       expires_at: body.expires_at ? String(body.expires_at).trim() : null,
+      is_public_portfolio: Boolean(body.is_public_portfolio),
     });
 
     const syncStats = await syncAlbumPhotos(album.id, fetched.photos);

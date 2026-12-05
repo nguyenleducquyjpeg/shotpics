@@ -21,6 +21,7 @@ import {
   X,
   Loader2,
   ClipboardCheck,
+  Globe,
 } from "lucide-react";
 import type { AlbumWithStats, ExportFormat, Photo } from "@/lib/types";
 import {
@@ -54,6 +55,7 @@ export function AdminAlbumDetailClient({
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [togglingLock, setTogglingLock] = useState(false);
+  const [togglingPortfolio, setTogglingPortfolio] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editTitle, setEditTitle] = useState(initialAlbum.title);
   const [editClientName, setEditClientName] = useState(
@@ -196,6 +198,34 @@ export function AdminAlbumDetailClient({
       );
     } finally {
       setTogglingLock(false);
+    }
+  }
+
+  async function handleTogglePortfolio() {
+    setTogglingPortfolio(true);
+    const nextPublic = album.is_public_portfolio !== 1;
+    try {
+      const res = await fetch(`/api/albums/${album.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_public_portfolio: nextPublic }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setAlbum(data.album);
+      pushToast(
+        "success",
+        nextPublic
+          ? "Đã đưa album lên trang chủ Portfolio công khai (chế độ chỉ xem)!"
+          : "Đã ẩn album khỏi trang chủ Portfolio."
+      );
+    } catch (err) {
+      pushToast(
+        "error",
+        err instanceof Error ? err.message : "Thao tác thất bại."
+      );
+    } finally {
+      setTogglingPortfolio(false);
     }
   }
 
@@ -419,6 +449,34 @@ export function AdminAlbumDetailClient({
                   <span>{syncing ? "Đang đồng bộ..." : "Đồng bộ Drive"}</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                disabled={togglingPortfolio}
+                onClick={handleTogglePortfolio}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors cursor-pointer ${
+                  album.is_public_portfolio === 1
+                    ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25"
+                    : "hover:bg-white/5"
+                }`}
+                style={
+                  album.is_public_portfolio === 1
+                    ? undefined
+                    : {
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-primary)",
+                      }
+                }
+                title="Bật để hiển thị bộ ảnh này trên trang chủ Portfolio công khai"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                <span>
+                  {album.is_public_portfolio === 1
+                    ? "Đang hiện trên Portfolio"
+                    : "Đưa lên Portfolio"}
+                </span>
+              </button>
 
               <button
                 type="button"

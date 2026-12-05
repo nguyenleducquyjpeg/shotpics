@@ -9,7 +9,13 @@ import {
   generateId,
   slugify,
 } from "./auth";
-import type { Album, AlbumWithStats, Photo, AppSettings } from "./types";
+import type {
+  Album,
+  AlbumWithStats,
+  Photo,
+  AppSettings,
+  PublicStudioProfile,
+} from "./types";
 
 export const SESSION_COOKIE_NAME = "shotpics_session";
 
@@ -65,6 +71,7 @@ async function ensureInitialized(): Promise<Client> {
           locked_at TEXT,
           locked_by TEXT,
           expires_at TEXT,
+          is_public_portfolio INTEGER NOT NULL DEFAULT 0,
           last_synced_at TEXT,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
@@ -93,6 +100,33 @@ async function ensureInitialized(): Promise<Client> {
         },
         {
           sql: "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+          args: ["studio_tagline", "Lưu giữ khoảnh khắc tự nhiên & cảm xúc"],
+        },
+        {
+          sql: "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+          args: [
+            "studio_bio",
+            "Chụp ảnh Kỷ yếu, Pre-wedding, Chân dung & Sự kiện theo phong cách tự nhiên, hiện đại. Giao ảnh nhanh và chọn ảnh trực tuyến tiện lợi.",
+          ],
+        },
+        {
+          sql: "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+          args: ["contact_phone", ""],
+        },
+        {
+          sql: "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+          args: ["contact_zalo", ""],
+        },
+        {
+          sql: "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+          args: ["contact_facebook", ""],
+        },
+        {
+          sql: "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+          args: ["contact_instagram", ""],
+        },
+        {
+          sql: "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
           args: ["google_drive_api_key", process.env.GOOGLE_DRIVE_API_KEY || ""],
         },
         {
@@ -113,6 +147,15 @@ async function ensureInitialized(): Promise<Client> {
       ];
 
       await client.batch(schemaStatements, "write");
+
+      // Safe migration for existing databases created before is_public_portfolio was added
+      try {
+        await client.execute(
+          "ALTER TABLE albums ADD COLUMN is_public_portfolio INTEGER NOT NULL DEFAULT 0"
+        );
+      } catch {
+        // Column already exists
+      }
     })().catch((err) => {
       globalThis.__shotpicsInitPromise = undefined;
       throw err;
@@ -143,6 +186,7 @@ function rowToAlbum(row: Row): Album {
         ? row.locked_by
         : null,
     expires_at: row.expires_at ? String(row.expires_at) : null,
+    is_public_portfolio: Number(row.is_public_portfolio ?? 0),
     last_synced_at: row.last_synced_at ? String(row.last_synced_at) : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
@@ -203,9 +247,39 @@ export async function getDriveApiKey(): Promise<string> {
   return (process.env.GOOGLE_DRIVE_API_KEY || "").trim();
 }
 
-export async function getPublicAppSettings(): Promise<AppSettings> {
-  const [studioName, apiKey, usingDefault] = await Promise.all([
+export async function getPublicStudioProfile(): Promise<PublicStudioProfile> {
+  const [
+    studioName,
+    tagline,
+    bio,
+    phone,
+    zalo,
+    facebook,
+    instagram,
+  ] = await Promise.all([
     getSetting("studio_name"),
+    getSetting("studio_tagline"),
+    getSetting("studio_bio"),
+    getSetting("contact_phone"),
+    getSetting("contact_zalo"),
+    getSetting("contact_facebook"),
+    getSetting("contact_instagram"),
+  ]);
+
+  return {
+    studio_name: studioName || "Quy Studio",
+    studio_tagline: tagline || "Lưu giữ khoảnh khắc tự nhiên & cảm xúc",
+    studio_bio: bio || "",
+    contact_phone: phone || "",
+    contact_zalo: zalo || "",
+    contact_facebook: facebook || "",
+    contact_instagram: instagram || "",
+  };
+}
+
+export async function getPublicAppSettings(): Promise<AppSettings> {
+  const [profile, apiKey, usingDefault] = await Promise.all([
+    getPublicStudioProfile(),
     getDriveApiKey(),
     getSetting("using_default_password"),
   ]);
@@ -218,7 +292,7 @@ export async function getPublicAppSettings(): Promise<AppSettings> {
         : "";
 
   return {
-    studio_name: studioName || "Quy Studio",
+    ...profile,
     has_drive_api_key: apiKey.length > 0,
     drive_api_key_preview: preview,
     using_default_password: usingDefault === "1",
@@ -282,6 +356,34 @@ export async function listAlbumsWithStats(): Promise<AlbumWithStats[]> {
         ...album,
         photo_count: Number(row.photo_count ?? 0),
         hearted_count: Number(row.hearted_count ?? 0),
+        cover_photo: cover,
+      };
+    })
+  );
+}
+
+export async function listPublicPortfolioAlbums(): Promise<AlbumWithStats[]> {
+  const db = await ensureInitialized();
+  const res = await db.execute(`
+    SELECT
+      a.*,
+      COUNT(p.id) AS photo_count,
+      0 AS hearted_count
+    FROM albums a
+    LEFT JOIN photos p ON p.album_id = a.id
+    WHERE a.is_public_portfolio = 1
+    GROUP BY a.id
+    ORDER BY a.created_at DESC
+  `);
+
+  return Promise.all(
+    res.rows.map(async (row) => {
+      const album = rowToAlbum(row);
+      const cover = await resolveAlbumCover(db, album.id, album.cover_photo_id);
+      return {
+        ...album,
+        photo_count: Number(row.photo_count ?? 0),
+        hearted_count: 0,
         cover_photo: cover,
       };
     })
@@ -360,6 +462,7 @@ export async function createAlbumRecord(input: {
   source?: "google_drive" | "demo";
   max_selections?: number | null;
   expires_at?: string | null;
+  is_public_portfolio?: boolean;
 }): Promise<Album> {
   const db = await ensureInitialized();
   const id = generateId("alb");
@@ -370,8 +473,8 @@ export async function createAlbumRecord(input: {
     sql: `
       INSERT INTO albums (
         id, slug, title, client_name, drive_folder_url, drive_folder_id,
-        source, max_selections, expires_at, last_synced_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        source, max_selections, expires_at, is_public_portfolio, last_synced_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
     args: [
       id,
@@ -383,6 +486,7 @@ export async function createAlbumRecord(input: {
       input.source || "google_drive",
       input.max_selections ?? null,
       input.expires_at || null,
+      input.is_public_portfolio ? 1 : 0,
       now,
       now,
       now,
@@ -407,6 +511,7 @@ export async function updateAlbumRecord(
     locked_by: "client" | "photographer" | null;
     cover_photo_id: string | null;
     expires_at: string | null;
+    is_public_portfolio: number;
   }
 ): Promise<AlbumWithStats | null> {
   const db = await ensureInitialized();
@@ -415,7 +520,8 @@ export async function updateAlbumRecord(
     sql: `
       UPDATE albums
       SET title = ?, client_name = ?, max_selections = ?, is_locked = ?,
-          locked_at = ?, locked_by = ?, cover_photo_id = ?, expires_at = ?, updated_at = ?
+          locked_at = ?, locked_by = ?, cover_photo_id = ?, expires_at = ?,
+          is_public_portfolio = ?, updated_at = ?
       WHERE id = ?
     `,
     args: [
@@ -427,6 +533,7 @@ export async function updateAlbumRecord(
       fields.locked_by,
       fields.cover_photo_id,
       fields.expires_at,
+      fields.is_public_portfolio,
       now,
       id,
     ],

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   KeyRound,
@@ -9,6 +10,7 @@ import {
   Trash2,
   ExternalLink,
   Loader2,
+  Globe,
 } from "lucide-react";
 import type { AppSettings } from "@/lib/types";
 import { TopNav } from "./TopNav";
@@ -21,6 +23,21 @@ export function SettingsClient({
 }) {
   const [settings, setSettings] = useState<AppSettings>(initialSettings);
   const [studioName, setStudioName] = useState(initialSettings.studio_name);
+  const [studioTagline, setStudioTagline] = useState(
+    initialSettings.studio_tagline
+  );
+  const [studioBio, setStudioBio] = useState(initialSettings.studio_bio);
+  const [contactPhone, setContactPhone] = useState(
+    initialSettings.contact_phone
+  );
+  const [contactZalo, setContactZalo] = useState(initialSettings.contact_zalo);
+  const [contactFacebook, setContactFacebook] = useState(
+    initialSettings.contact_facebook
+  );
+  const [contactInstagram, setContactInstagram] = useState(
+    initialSettings.contact_instagram
+  );
+
   const [apiKey, setApiKey] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -44,12 +61,20 @@ export function SettingsClient({
       const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studio_name: studioName }),
+        body: JSON.stringify({
+          studio_name: studioName,
+          studio_tagline: studioTagline,
+          studio_bio: studioBio,
+          contact_phone: contactPhone,
+          contact_zalo: contactZalo,
+          contact_facebook: contactFacebook,
+          contact_instagram: contactInstagram,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setSettings(data.settings);
-      pushToast("success", "Đã lưu tên studio!");
+      pushToast("success", "Đã lưu thông tin Studio & trang chủ Portfolio!");
     } catch (err) {
       pushToast(
         "error",
@@ -96,7 +121,10 @@ export function SettingsClient({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setSettings(data.settings);
-      pushToast("info", "Đã xoá Google Drive API Key (dùng chế độ công khai mặc định).");
+      pushToast(
+        "info",
+        "Đã xoá Google Drive API Key (dùng chế độ công khai mặc định)."
+      );
     } catch {
       pushToast("error", "Không thể xoá API Key.");
     } finally {
@@ -137,13 +165,32 @@ export function SettingsClient({
       <TopNav studioName={settings.studio_name} />
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
-        <h1 className="text-2xl font-extrabold tracking-tight">Cài đặt</h1>
-        <p className="mt-1 text-sm" style={{ color: "var(--text-secondary)" }}>
-          Tuỳ chỉnh thương hiệu, kết nối Google Drive API và bảo mật tài khoản.
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold tracking-tight">Cài đặt</h1>
+            <p
+              className="mt-1 text-sm"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              Tuỳ chỉnh trang chủ Portfolio, thông tin liên hệ, Google Drive API và mật khẩu.
+            </p>
+          </div>
+          <Link
+            href="/"
+            target="_blank"
+            className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold hover:bg-white/5 transition-colors"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-strong)",
+            }}
+          >
+            <Globe className="h-3.5 w-3.5 text-[#ef4444]" />
+            <span>Xem trang chủ Portfolio</span>
+          </Link>
+        </div>
 
         <div className="mt-8 space-y-6">
-          {/* Studio Name */}
+          {/* Studio & Portfolio Profile */}
           <section
             className="rounded-2xl border p-6"
             style={{
@@ -151,31 +198,158 @@ export function SettingsClient({
               borderColor: "var(--border-subtle)",
             }}
           >
-            <div className="flex items-center gap-2.5 mb-4">
+            <div className="flex items-center gap-2.5 mb-5">
               <Store className="h-5 w-5 text-[#ef4444]" />
-              <h2 className="text-base font-bold">Tên thương hiệu / Studio</h2>
+              <div>
+                <h2 className="text-base font-bold">
+                  Thông tin Studio &amp; Trang chủ Portfolio
+                </h2>
+                <p
+                  className="text-xs mt-0.5"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Hiển thị công khai khi khách truy cập vào trang chủ của bạn
+                </p>
+              </div>
             </div>
-            <form onSubmit={saveStudio} className="flex flex-col sm:flex-row gap-3">
-              <input
-                type="text"
-                value={studioName}
-                onChange={(e) => setStudioName(e.target.value)}
-                placeholder="VD: Minh Studio"
-                className="flex-1 rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
-                style={{
-                  backgroundColor: "var(--bg-surface-2)",
-                  borderColor: "var(--border-subtle)",
-                  color: "var(--text-primary)",
-                }}
-              />
-              <button
-                type="submit"
-                disabled={savingStudio}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#e53935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#ef4444] disabled:opacity-60 cursor-pointer"
-              >
-                {savingStudio && <Loader2 className="h-4 w-4 animate-spin" />}
-                <span>Lưu tên</span>
-              </button>
+
+            <form onSubmit={saveStudio} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Tên thương hiệu / Studio
+                  </label>
+                  <input
+                    type="text"
+                    value={studioName}
+                    onChange={(e) => setStudioName(e.target.value)}
+                    placeholder="VD: Quy Studio"
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
+                    style={{
+                      backgroundColor: "var(--bg-surface-2)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Khẩu hiệu (Tagline)
+                  </label>
+                  <input
+                    type="text"
+                    value={studioTagline}
+                    onChange={(e) => setStudioTagline(e.target.value)}
+                    placeholder="VD: Lưu giữ khoảnh khắc tự nhiên & cảm xúc"
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
+                    style={{
+                      backgroundColor: "var(--bg-surface-2)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold">
+                  Giới thiệu ngắn về Studio
+                </label>
+                <textarea
+                  rows={3}
+                  value={studioBio}
+                  onChange={(e) => setStudioBio(e.target.value)}
+                  placeholder="Chụp ảnh kỷ yếu, pre-wedding, chân dung, sự kiện..."
+                  className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
+                  style={{
+                    backgroundColor: "var(--bg-surface-2)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Số điện thoại đặt lịch
+                  </label>
+                  <input
+                    type="text"
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="VD: 0901 234 567"
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
+                    style={{
+                      backgroundColor: "var(--bg-surface-2)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Zalo (Số ĐT hoặc link zalo.me)
+                  </label>
+                  <input
+                    type="text"
+                    value={contactZalo}
+                    onChange={(e) => setContactZalo(e.target.value)}
+                    placeholder="VD: 0901234567 hoặc https://zalo.me/..."
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
+                    style={{
+                      backgroundColor: "var(--bg-surface-2)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Link Facebook / Fanpage
+                  </label>
+                  <input
+                    type="text"
+                    value={contactFacebook}
+                    onChange={(e) => setContactFacebook(e.target.value)}
+                    placeholder="https://facebook.com/..."
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
+                    style={{
+                      backgroundColor: "var(--bg-surface-2)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold">
+                    Link Instagram
+                  </label>
+                  <input
+                    type="text"
+                    value={contactInstagram}
+                    onChange={(e) => setContactInstagram(e.target.value)}
+                    placeholder="https://instagram.com/..."
+                    className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
+                    style={{
+                      backgroundColor: "var(--bg-surface-2)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <button
+                  type="submit"
+                  disabled={savingStudio}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#e53935] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#ef4444] disabled:opacity-60 cursor-pointer"
+                >
+                  {savingStudio && <Loader2 className="h-4 w-4 animate-spin" />}
+                  <span>Lưu thông tin Portfolio</span>
+                </button>
+              </div>
             </form>
           </section>
 
@@ -192,7 +366,10 @@ export function SettingsClient({
                 <KeyRound className="h-5 w-5 text-[#ef4444]" />
                 <div>
                   <h2 className="text-base font-bold">Google Drive API Key</h2>
-                  <p className="text-xs mt-0.5" style={{ color: "var(--text-secondary)" }}>
+                  <p
+                    className="text-xs mt-0.5"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
                     Khuyên dùng cho album lớn trên 50 ảnh (hoàn toàn miễn phí từ Google Cloud)
                   </p>
                 </div>
@@ -213,7 +390,9 @@ export function SettingsClient({
                   borderColor: "var(--border-subtle)",
                 }}
               >
-                <span className="font-mono">{settings.drive_api_key_preview}</span>
+                <span className="font-mono">
+                  {settings.drive_api_key_preview}
+                </span>
                 <button
                   type="button"
                   onClick={clearApiKey}
@@ -257,7 +436,10 @@ export function SettingsClient({
                 color: "var(--text-secondary)",
               }}
             >
-              <div className="font-semibold" style={{ color: "var(--text-primary)" }}>
+              <div
+                className="font-semibold"
+                style={{ color: "var(--text-primary)" }}
+              >
                 Cách lấy Google Drive API Key miễn phí (2 phút):
               </div>
               <ol className="list-decimal list-inside space-y-1">
@@ -274,9 +456,15 @@ export function SettingsClient({
                   và bật <strong>Google Drive API</strong>.
                 </li>
                 <li>
-                  Vào mục <strong>APIs &amp; Services → Credentials → Create Credentials → API Key</strong>.
+                  Vào mục{" "}
+                  <strong>
+                    APIs &amp; Services → Credentials → Create Credentials → API Key
+                  </strong>
+                  .
                 </li>
-                <li>Copy mã key và dán vào ô trên để đồng bộ hàng nghìn ảnh siêu nhanh.</li>
+                <li>
+                  Copy mã key và dán vào ô trên để đồng bộ hàng nghìn ảnh siêu nhanh.
+                </li>
               </ol>
             </div>
           </section>
@@ -293,9 +481,15 @@ export function SettingsClient({
               <Lock className="h-5 w-5 text-[#ef4444]" />
               <div>
                 <h2 className="text-base font-bold">Đổi mật khẩu quản trị</h2>
+                <p
+                  className="text-xs mt-0.5"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Trình duyệt của bạn tự ghi nhớ đăng nhập 1 năm — chỉ cần đăng nhập 1 lần duy nhất.
+                </p>
                 {settings.using_default_password && (
-                  <p className="text-xs text-amber-400 mt-0.5">
-                    Bạn đang dùng mật khẩu mặc định (admin123). Nên đổi mật khẩu khi đưa lên mạng.
+                  <p className="text-xs text-amber-400 mt-1">
+                    Bạn đang dùng mật khẩu mặc định (admin123). Hãy đổi ngay để chỉ mình bạn quản lý được web.
                   </p>
                 )}
               </div>

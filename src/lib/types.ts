@@ -12,6 +12,7 @@ export interface Album {
   locked_at: string | null;
   locked_by: "client" | "photographer" | null;
   expires_at: string | null;
+  is_public_portfolio: number;
   last_synced_at: string | null;
   created_at: string;
   updated_at: string;
@@ -45,9 +46,25 @@ export interface Photo {
 
 export interface AppSettings {
   studio_name: string;
+  studio_tagline: string;
+  studio_bio: string;
+  contact_phone: string;
+  contact_zalo: string;
+  contact_facebook: string;
+  contact_instagram: string;
   has_drive_api_key: boolean;
   drive_api_key_preview: string;
   using_default_password: boolean;
+}
+
+export interface PublicStudioProfile {
+  studio_name: string;
+  studio_tagline: string;
+  studio_bio: string;
+  contact_phone: string;
+  contact_zalo: string;
+  contact_facebook: string;
+  contact_instagram: string;
 }
 
 export type ExportFormat =

@@ -11,6 +11,7 @@ import {
   Images,
   CheckCheck,
   Camera,
+  Globe,
 } from "lucide-react";
 
 export function TopNav({
@@ -112,6 +113,18 @@ export function TopNav({
             >
               <Settings className="h-3.5 w-3.5" />
               <span>Cài đặt</span>
+            </Link>
+            <Link
+              href="/"
+              target="_blank"
+              className="hidden sm:flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors hover:opacity-100"
+              style={{
+                color: "var(--text-secondary)",
+              }}
+              title="Mở trang chủ Portfolio công khai"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>Portfolio</span>
             </Link>
           </nav>
         </div>

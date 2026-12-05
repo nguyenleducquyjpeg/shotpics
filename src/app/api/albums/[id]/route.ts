@@ -53,6 +53,7 @@ export async function PATCH(
       is_locked?: boolean;
       cover_photo_id?: string | null;
       expires_at?: string | null;
+      is_public_portfolio?: boolean;
     };
 
     const now = new Date().toISOString();
@@ -114,6 +115,13 @@ export async function PATCH(
           : null
         : existing.expires_at;
 
+    const nextPublicPortfolio =
+      typeof body.is_public_portfolio === "boolean"
+        ? body.is_public_portfolio
+          ? 1
+          : 0
+        : existing.is_public_portfolio;
+
     const updated = await updateAlbumRecord(id, {
       title: nextTitle,
       client_name: nextClientName,
@@ -123,6 +131,7 @@ export async function PATCH(
       locked_by: nextLockedBy,
       cover_photo_id: nextCover,
       expires_at: nextExpires,
+      is_public_portfolio: nextPublicPortfolio,
     });
 
     return NextResponse.json({ album: updated });

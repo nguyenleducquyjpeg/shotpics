@@ -27,6 +27,7 @@ export function CreateAlbumModal({
   const [driveUrl, setDriveUrl] = useState("");
   const [maxSelections, setMaxSelections] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
+  const [isPublicPortfolio, setIsPublicPortfolio] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -47,6 +48,7 @@ export function CreateAlbumModal({
           drive_folder_url: driveUrl,
           max_selections: maxSelections.trim() ? Number(maxSelections) : null,
           expires_at: expiresAt || null,
+          is_public_portfolio: isPublicPortfolio,
         }),
       });
       const data = await res.json();
@@ -61,6 +63,7 @@ export function CreateAlbumModal({
       setDriveUrl("");
       setMaxSelections("");
       setExpiresAt("");
+      setIsPublicPortfolio(false);
       setLoading(false);
       onCreated(data.album, data.sync?.warning);
       onClose();
@@ -227,6 +230,29 @@ export function CreateAlbumModal({
               }}
             />
           </div>
+
+          <label
+            className="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer select-none"
+            style={{
+              backgroundColor: "var(--bg-surface-2)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={isPublicPortfolio}
+              onChange={(e) => setIsPublicPortfolio(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#e53935] cursor-pointer"
+            />
+            <div className="text-xs leading-relaxed">
+              <div className="font-semibold">
+                Hiển thị trên trang chủ Portfolio công khai
+              </div>
+              <div style={{ color: "var(--text-muted)" }}>
+                Khách ghé trang chủ sẽ thấy bộ ảnh này ở chế độ chỉ xem (không thấy/sửa được ảnh đã thả tim).
+              </div>
+            </div>
+          </label>
 
           {error && (
             <div className="flex items-start gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400 leading-relaxed">

@@ -121,6 +121,13 @@ export default function LoginPage() {
             <span>{loading ? "Đang đăng nhập..." : "Vào bảng điều khiển"}</span>
             <ArrowRight className="h-4 w-4" />
           </button>
+
+          <p
+            className="text-center text-[11px]"
+            style={{ color: "var(--text-muted)" }}
+          >
+            Trình duyệt sẽ tự động ghi nhớ đăng nhập trong 1 năm trên thiết bị này.
+          </p>
         </form>
 
         {usingDefault && (

@@ -17,6 +17,7 @@ import {
   Image as ImageIcon,
   Clock,
   Loader2,
+  Globe,
 } from "lucide-react";
 import type { AlbumWithStats } from "@/lib/types";
 import { getClientPhotoUrl } from "@/lib/client-utils";
@@ -24,7 +25,7 @@ import { TopNav } from "./TopNav";
 import { CreateAlbumModal } from "./CreateAlbumModal";
 import { ToastContainer, type ToastItem } from "./Toast";
 
-type FilterStatus = "all" | "selecting" | "expiring" | "locked";
+type FilterStatus = "all" | "selecting" | "portfolio" | "expiring" | "locked";
 type SortOption = "newest" | "oldest" | "most_hearted" | "name_asc";
 
 function isExpiringSoon(expiresAt: string | null): boolean {
@@ -118,6 +119,7 @@ export function DashboardClient({
 
       if (statusFilter === "locked") return album.is_locked === 1;
       if (statusFilter === "selecting") return album.is_locked === 0;
+      if (statusFilter === "portfolio") return album.is_public_portfolio === 1;
       if (statusFilter === "expiring") return isExpiringSoon(album.expires_at);
       return true;
     });
@@ -273,6 +275,7 @@ export function DashboardClient({
               [
                 ["all", "Tất cả"],
                 ["selecting", "Đang chọn"],
+                ["portfolio", "Trên Portfolio"],
                 ["expiring", "Sắp hết hạn"],
                 ["locked", "Đã khoá"],
               ] as [FilterStatus, string][]
@@ -407,6 +410,12 @@ export function DashboardClient({
 
                     {/* Top badges */}
                     <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+                      {album.is_public_portfolio === 1 && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/90 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow">
+                          <Globe className="h-3 w-3" />
+                          Portfolio
+                        </span>
+                      )}
                       {album.is_locked === 1 && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow">
                           <Lock className="h-3 w-3" />
