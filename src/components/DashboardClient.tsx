@@ -18,6 +18,8 @@ import {
   Clock,
   Loader2,
   Globe,
+  FolderKanban,
+  CheckCircle2,
 } from "lucide-react";
 import type { AlbumWithStats } from "@/lib/types";
 import { getClientPhotoUrl } from "@/lib/client-utils";
@@ -102,12 +104,24 @@ export function DashboardClient({
     }
   }
 
+  const totalPhotos = useMemo(
+    () => albums.reduce((sum, a) => sum + a.photo_count, 0),
+    [albums]
+  );
   const totalHearted = useMemo(
     () => albums.reduce((sum, a) => sum + a.hearted_count, 0),
     [albums]
   );
   const lockedCount = useMemo(
     () => albums.filter((a) => a.is_locked === 1).length,
+    [albums]
+  );
+  const portfolioCount = useMemo(
+    () => albums.filter((a) => a.is_public_portfolio === 1).length,
+    [albums]
+  );
+  const albumsWithHearts = useMemo(
+    () => albums.filter((a) => a.hearted_count > 0).length,
     [albums]
   );
 
@@ -259,8 +273,141 @@ export function DashboardClient({
           </div>
         </div>
 
+        {/* 4 Studio Overview KPI Cards */}
+        <section className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
+          <button
+            type="button"
+            onClick={() => setStatusFilter("all")}
+            className="group rounded-2xl border p-4 text-left transition-all hover:border-white/20 cursor-pointer"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor:
+                statusFilter === "all"
+                  ? "var(--border-strong)"
+                  : "var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-xs font-medium"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Tổng album
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
+                <FolderKanban className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums">
+              {albums.length}
+            </div>
+            <p
+              className="mt-1 text-[11px] truncate"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {portfolioCount} đang hiện trên Portfolio
+            </p>
+          </button>
+
+          <div
+            className="rounded-2xl border p-4"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-xs font-medium"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Tổng số ảnh
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
+                <ImageIcon className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums">
+              {totalPhotos.toLocaleString("vi-VN")}
+            </div>
+            <p
+              className="mt-1 text-[11px] truncate"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Đồng bộ từ Google Drive
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSortBy("most_hearted")}
+            className="group rounded-2xl border p-4 text-left transition-all hover:border-red-500/35 cursor-pointer"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-xs font-medium"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Ảnh được thả tim
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e53935]/15 text-[#ef4444]">
+                <Heart className="h-4 w-4 fill-[#ef4444]" />
+              </span>
+            </div>
+            <div className="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums text-red-400">
+              {totalHearted.toLocaleString("vi-VN")}
+            </div>
+            <p
+              className="mt-1 text-[11px] truncate"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Từ {albumsWithHearts} album đã có lựa chọn
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              setStatusFilter(statusFilter === "locked" ? "all" : "locked")
+            }
+            className="group rounded-2xl border p-4 text-left transition-all hover:border-emerald-500/40 cursor-pointer"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor:
+                statusFilter === "locked"
+                  ? "rgba(16,185,129,0.5)"
+                  : "var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-xs font-medium"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Album đã chốt
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
+                <CheckCircle2 className="h-4 w-4" />
+              </span>
+            </div>
+            <div className="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums text-emerald-400">
+              {lockedCount}
+            </div>
+            <p
+              className="mt-1 text-[11px] truncate"
+              style={{ color: "var(--text-muted)" }}
+            >
+              {albums.length - lockedCount} album đang mở chọn
+            </p>
+          </button>
+        </section>
+
         {/* Action & Filter Pills Bar - matching Shotpik, single-line scrollable on mobile */}
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="flex items-center justify-between gap-2 sm:contents">
             <button
               type="button"
@@ -271,24 +418,26 @@ export function DashboardClient({
               <span>Tạo album</span>
             </button>
 
-            <button
-              type="button"
-              disabled={creatingDemo}
-              onClick={handleCreateDemoAlbum}
-              className="sm:order-3 sm:ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors hover:border-red-500/40 cursor-pointer disabled:opacity-60"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              {creatingDemo ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-              )}
-              <span>Album mẫu</span>
-            </button>
+            {albums.length === 0 && (
+              <button
+                type="button"
+                disabled={creatingDemo}
+                onClick={handleCreateDemoAlbum}
+                className="sm:order-3 sm:ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors hover:border-red-500/40 cursor-pointer disabled:opacity-60"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                {creatingDemo ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+                )}
+                <span>Album mẫu</span>
+              </button>
+            )}
           </div>
 
           <div
@@ -379,8 +528,8 @@ export function DashboardClient({
             )}
           </div>
         ) : viewMode === "grid" ? (
-          /* Shotpik-inspired 5-column responsive Album Grid */
-          <div className="mt-7 grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          /* Spacious 4-column Album Grid + Dashed Add Album Card */
+          <div className="mt-7 grid grid-cols-1 gap-x-5 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredAlbums.map((album) => {
               const coverUrl = album.cover_photo
                 ? getClientPhotoUrl(album.cover_photo, 640)
@@ -529,6 +678,36 @@ export function DashboardClient({
                 </Link>
               );
             })}
+
+            {/* Dashed "+ Tạo album mới" Card to keep grid balanced & effortless */}
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="group flex flex-col text-left focus:outline-none cursor-pointer"
+            >
+              <div
+                className="flex aspect-[16/10] w-full flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed transition-all duration-300 group-hover:border-[#e53935]/70 group-hover:bg-[#e53935]/[0.04]"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-strong)",
+                }}
+              >
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#e53935]/15 text-[#ef4444] transition-transform duration-300 group-hover:scale-110 group-hover:bg-[#e53935] group-hover:text-white">
+                  <Plus className="h-5 w-5 stroke-[2.5]" />
+                </span>
+                <div className="text-center px-3">
+                  <div className="text-sm font-bold group-hover:text-[#ef4444] transition-colors">
+                    Tạo album mới
+                  </div>
+                  <div
+                    className="mt-0.5 text-[11px]"
+                    style={{ color: "var(--text-muted)" }}
+                  >
+                    Dán link thư mục Google Drive
+                  </div>
+                </div>
+              </div>
+            </button>
           </div>
         ) : (
           /* List View */
