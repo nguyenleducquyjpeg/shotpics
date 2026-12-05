@@ -15,11 +15,12 @@ import {
 } from "lucide-react";
 import {
   getPublicStudioProfile,
+  isAdminAuthenticated,
   listPublicPortfolioAlbums,
   listPublicPortfolioShowcasePhotos,
 } from "@/lib/db";
 import { getClientPhotoUrl } from "@/lib/client-utils";
-import { OwnerQuickSwitch } from "@/components/OwnerQuickSwitch";
+import { LayoutDashboard } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -94,10 +95,11 @@ const WORKFLOW_STEPS = [
 ];
 
 export default async function PortfolioHomePage() {
-  const [profile, albums, showcasePhotos] = await Promise.all([
+  const [profile, albums, showcasePhotos, isOwner] = await Promise.all([
     getPublicStudioProfile(),
     listPublicPortfolioAlbums(),
     listPublicPortfolioShowcasePhotos(20),
+    isAdminAuthenticated(),
   ]);
 
   // Ensure enough slides for a seamless infinite marquee loop
@@ -160,7 +162,15 @@ export default async function PortfolioHomePage() {
                 Liên hệ
               </a>
             )}
-            <OwnerQuickSwitch />
+            {isOwner && (
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#e53935] px-3.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-red-600/25 hover:bg-[#ef4444] transition-colors"
+              >
+                <LayoutDashboard className="h-3.5 w-3.5" />
+                <span>Quản lý Album</span>
+              </Link>
+            )}
           </nav>
         </div>
       </header>

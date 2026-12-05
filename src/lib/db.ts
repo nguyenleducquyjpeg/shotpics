@@ -299,8 +299,23 @@ export async function getPublicAppSettings(): Promise<AppSettings> {
   };
 }
 
+export async function getOwnerSecretKey(): Promise<string> {
+  const fromEnv = process.env.OWNER_SECRET_KEY?.trim();
+  if (fromEnv) return fromEnv;
+  const saved = (await getSetting("owner_secret_key")).trim();
+  if (saved) return saved;
+  const generated = `quy-${crypto.randomBytes(8).toString("hex")}`;
+  await setSetting("owner_secret_key", generated);
+  return generated;
+}
+
 export async function isAdminAuthenticated(): Promise<boolean> {
-  return true;
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return false;
+  const secret =
+    process.env.SESSION_SECRET?.trim() || (await getSetting("session_secret"));
+  return verifySessionToken(token, secret);
 }
 
 export async function getSessionSecret(): Promise<string> {

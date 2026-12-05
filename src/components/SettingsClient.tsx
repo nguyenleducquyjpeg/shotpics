@@ -10,6 +10,8 @@ import {
   ExternalLink,
   Loader2,
   Globe,
+  ShieldCheck,
+  Copy,
 } from "lucide-react";
 import type { AppSettings } from "@/lib/types";
 import { TopNav } from "./TopNav";
@@ -17,8 +19,10 @@ import { ToastContainer, type ToastItem } from "./Toast";
 
 export function SettingsClient({
   initialSettings,
+  ownerSecretKey,
 }: {
   initialSettings: AppSettings;
+  ownerSecretKey: string;
 }) {
   const [settings, setSettings] = useState<AppSettings>(initialSettings);
   const [studioName, setStudioName] = useState(initialSettings.studio_name);
@@ -434,6 +438,61 @@ export function SettingsClient({
                   Copy mã key và dán vào ô trên để đồng bộ hàng nghìn ảnh siêu nhanh.
                 </li>
               </ol>
+            </div>
+          </section>
+
+          {/* Secret Auto-Unlock Link for Owner's Devices */}
+          <section
+            className="rounded-2xl border p-6"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="flex items-center gap-2.5 mb-3">
+              <ShieldCheck className="h-5 w-5 text-emerald-400" />
+              <div>
+                <h2 className="text-base font-bold">
+                  Link bí mật mở khoá trên thiết bị mới
+                </h2>
+                <p
+                  className="text-xs mt-0.5"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  Khách vãng lai gõ /dashboard sẽ tự bị đẩy về trang chủ Portfolio. Chỉ cần mở link bí mật dưới đây 1 lần trên điện thoại hoặc máy tính mới là tự mở khoá 1 năm (không cần gõ mật khẩu).
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <code
+                className="flex-1 min-w-[200px] truncate rounded-xl border px-3.5 py-2.5 text-xs font-mono"
+                style={{
+                  backgroundColor: "var(--bg-surface-2)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                /open/{ownerSecretKey}
+              </code>
+              <button
+                type="button"
+                onClick={async () => {
+                  const fullUrl = `${window.location.origin}/open/${ownerSecretKey}`;
+                  try {
+                    await navigator.clipboard.writeText(fullUrl);
+                    pushToast(
+                      "success",
+                      "Đã copy link bí mật! Đừng chia sẻ link này cho khách nhé."
+                    );
+                  } catch {
+                    pushToast("error", "Không thể copy tự động.");
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#e53935] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#ef4444] cursor-pointer"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                <span>Copy link bí mật</span>
+              </button>
             </div>
           </section>
         </div>

@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   if (!(await isAdminAuthenticated())) {
-    redirect("/login");
+    redirect("/");
   }
 
   const [albums, settings] = await Promise.all([

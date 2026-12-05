@@ -15,7 +15,7 @@ export default async function AdminAlbumDetailPage({
   params: Promise<{ id: string }>;
 }) {
   if (!(await isAdminAuthenticated())) {
-    redirect("/login");
+    redirect("/");
   }
 
   const { id } = await params;
