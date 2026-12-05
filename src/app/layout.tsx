@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -8,10 +8,21 @@ const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-sans",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#0b0b0d",
+  width: "device-width",
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
   title: "Quy Studio — Chọn & Duyệt Ảnh Online",
   description:
     "Nền tảng gửi album Google Drive cho khách xem, thả tim chọn ảnh và xuất nhanh danh sách file cho Lightroom / Capture One.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Quy Studio",
+  },
 };
 
 export default function RootLayout({

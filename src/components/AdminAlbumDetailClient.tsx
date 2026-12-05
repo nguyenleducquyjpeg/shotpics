@@ -683,9 +683,9 @@ export function AdminAlbumDetailClient({
           </div>
         </section>
 
-        {/* Shotpik-style Sticky Secondary Pill Toolbar */}
+        {/* Shotpik-style Sticky Secondary Pill Toolbar (sticky on desktop, natural flow on small phones for spacious browsing) */}
         <div
-          className="sticky top-14 z-30 -mx-4 mt-3 px-4 py-3 sm:-mx-6 sm:px-6 backdrop-blur-xl"
+          className="sm:sticky sm:top-14 z-30 -mx-4 mt-3 px-4 py-3 sm:-mx-6 sm:px-6 backdrop-blur-xl"
           style={{
             backgroundColor:
               theme === "dark"

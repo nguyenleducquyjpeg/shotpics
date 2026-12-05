@@ -445,8 +445,8 @@ export function DashboardClient({
                       </div>
                     )}
 
-                    {/* Hover Quick Actions */}
-                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1.5 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                    {/* Hover Quick Actions (always accessible on mobile touch screens) */}
+                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1.5 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-2.5 opacity-100 sm:opacity-0 transition-opacity duration-200 sm:group-hover:opacity-100">
                       <button
                         type="button"
                         onClick={(e) => {
