@@ -22,13 +22,16 @@ export async function GET(
   const expectedKey = await getOwnerSecretKey();
 
   if (!key || !safeCompare(key, expectedKey)) {
-    return NextResponse.redirect(new URL("/", request.url));
+    const denyRes = NextResponse.redirect(new URL("/", request.url));
+    denyRes.headers.set("Cache-Control", "no-store");
+    return denyRes;
   }
 
   const secret = await getSessionSecret();
   const token = createSessionToken(secret);
 
   const res = NextResponse.redirect(new URL("/dashboard", request.url));
+  res.headers.set("Cache-Control", "no-store");
   res.cookies.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",

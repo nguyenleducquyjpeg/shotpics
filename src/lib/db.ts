@@ -463,6 +463,17 @@ export async function getAlbumWithStatsBySlug(
   return getAlbumWithStatsById(String(row.id));
 }
 
+export async function photoExistsByDriveFileId(
+  driveFileId: string
+): Promise<boolean> {
+  const db = await ensureInitialized();
+  const res = await db.execute({
+    sql: "SELECT 1 FROM photos WHERE drive_file_id = ? LIMIT 1",
+    args: [driveFileId],
+  });
+  return res.rows.length > 0;
+}
+
 export async function getAlbumPhotos(albumId: string): Promise<Photo[]> {
   const db = await ensureInitialized();
   const res = await db.execute({
@@ -727,6 +738,22 @@ export async function togglePhotoHeart(params: {
       message:
         "Album đã được chốt và khóa. Liên hệ nhiếp ảnh gia nếu bạn cần thay đổi.",
     };
+  }
+
+  if (album.expires_at && !params.bypassLock) {
+    const expiryEnd = new Date(
+      album.expires_at.length === 10
+        ? `${album.expires_at}T23:59:59+07:00`
+        : album.expires_at
+    );
+    if (!Number.isNaN(expiryEnd.getTime()) && Date.now() > expiryEnd.getTime()) {
+      return {
+        ok: false,
+        code: "LOCKED",
+        message:
+          "Album này đã hết hạn chọn ảnh. Vui lòng liên hệ nhiếp ảnh gia để gia hạn.",
+      };
+    }
   }
 
   const photoRes = await db.execute({

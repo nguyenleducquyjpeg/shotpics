@@ -21,6 +21,20 @@ export async function POST(
     });
   }
 
+  if (album.expires_at) {
+    const expiryEnd = new Date(
+      album.expires_at.length === 10
+        ? `${album.expires_at}T23:59:59+07:00`
+        : album.expires_at
+    );
+    if (!Number.isNaN(expiryEnd.getTime()) && Date.now() > expiryEnd.getTime()) {
+      return NextResponse.json(
+        { error: "Album này đã hết hạn chọn ảnh. Vui lòng liên hệ nhiếp ảnh gia." },
+        { status: 423 }
+      );
+    }
+  }
+
   if (album.hearted_count === 0) {
     return NextResponse.json(
       { error: "Bạn chưa thả tim ảnh nào. Hãy chọn ít nhất 1 ảnh trước khi chốt!" },

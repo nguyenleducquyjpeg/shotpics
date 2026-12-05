@@ -35,6 +35,7 @@ export async function generateMetadata(): Promise<Metadata> {
 function normalizeUrl(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return "";
+  if (/^(javascript|data|vbscript):/i.test(trimmed)) return "";
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   return `https://${trimmed}`;
 }
@@ -42,10 +43,11 @@ function normalizeUrl(input: string): string {
 function normalizeZaloUrl(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return "";
+  if (/^(javascript|data|vbscript):/i.test(trimmed)) return "";
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
   const digits = trimmed.replace(/\D/g, "");
   if (digits.length >= 8) return `https://zalo.me/${digits}`;
-  return `https://zalo.me/${trimmed}`;
+  return `https://zalo.me/${encodeURIComponent(trimmed)}`;
 }
 
 const SERVICES = [

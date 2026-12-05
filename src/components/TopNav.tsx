@@ -26,11 +26,6 @@ export function TopNav({
   const [theme, setTheme] = useState<"dark" | "light">("dark");
 
   useEffect(() => {
-    try {
-      localStorage.setItem("quystudio_owner", "1");
-    } catch {
-      // ignore
-    }
     const saved = localStorage.getItem("shotpics_theme");
     if (saved === "light") {
       setTheme("light");

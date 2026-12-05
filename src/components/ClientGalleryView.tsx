@@ -65,7 +65,17 @@ export function ClientGalleryView({
     }, 4500);
   }
 
-  const isLocked = album.is_locked === 1;
+  const isExpired = useMemo(() => {
+    if (!album.expires_at) return false;
+    const expiryEnd = new Date(
+      album.expires_at.length === 10
+        ? `${album.expires_at}T23:59:59+07:00`
+        : album.expires_at
+    );
+    return !Number.isNaN(expiryEnd.getTime()) && Date.now() > expiryEnd.getTime();
+  }, [album.expires_at]);
+
+  const isLocked = album.is_locked === 1 || isExpired;
 
   const heartedPhotos = useMemo(
     () => photos.filter((p) => p.is_hearted === 1),
@@ -247,8 +257,19 @@ export function ClientGalleryView({
             <div className="mt-5 inline-flex items-center gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-4 py-2.5 text-sm text-emerald-300">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
-                <strong>Danh sách {heartedPhotos.length} ảnh đã được chốt!</strong>{" "}
-                Liên hệ nhiếp ảnh gia nếu bạn muốn mở khoá để chọn lại.
+                {isExpired && album.is_locked !== 1 ? (
+                  <>
+                    <strong>Album đã hết hạn chọn ảnh.</strong> Liên hệ nhiếp ảnh
+                    gia nếu bạn muốn gia hạn để chọn thêm.
+                  </>
+                ) : (
+                  <>
+                    <strong>
+                      Danh sách {heartedPhotos.length} ảnh đã được chốt!
+                    </strong>{" "}
+                    Liên hệ nhiếp ảnh gia nếu bạn muốn mở khoá để chọn lại.
+                  </>
+                )}
               </span>
             </div>
           ) : (

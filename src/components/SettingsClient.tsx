@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   KeyRound,
@@ -12,6 +13,7 @@ import {
   Globe,
   ShieldCheck,
   Copy,
+  LogOut,
 } from "lucide-react";
 import type { AppSettings } from "@/lib/types";
 import { TopNav } from "./TopNav";
@@ -24,6 +26,7 @@ export function SettingsClient({
   initialSettings: AppSettings;
   ownerSecretKey: string;
 }) {
+  const router = useRouter();
   const [settings, setSettings] = useState<AppSettings>(initialSettings);
   const [studioName, setStudioName] = useState(initialSettings.studio_name);
   const [studioTagline, setStudioTagline] = useState(
@@ -492,6 +495,24 @@ export function SettingsClient({
               >
                 <Copy className="h-3.5 w-3.5" />
                 <span>Copy link bí mật</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await fetch("/api/auth/logout", { method: "POST" });
+                  router.push("/");
+                  router.refresh();
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border px-4 py-2.5 text-xs font-medium hover:border-red-500/40 hover:text-red-400 cursor-pointer"
+                style={{
+                  backgroundColor: "var(--bg-surface-2)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+                title="Dùng nếu bạn mở link bí mật trên máy tính mượn và muốn khoá lại"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Khoá máy này</span>
               </button>
             </div>
           </section>

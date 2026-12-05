@@ -26,6 +26,10 @@ export async function generateMetadata({
   return {
     title: `${album.title} — ${studio}`,
     description: `Xem và thả tim chọn ảnh trong album ${album.title}`,
+    robots: {
+      index: false,
+      follow: false,
+    },
   };
 }
 

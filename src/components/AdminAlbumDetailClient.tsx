@@ -102,7 +102,6 @@ export function AdminAlbumDetailClient({
 
   useEffect(() => {
     try {
-      localStorage.setItem("quystudio_owner", "1");
       const saved = localStorage.getItem("shotpics_theme");
       if (saved === "light") {
         setTheme("light");
@@ -664,7 +663,17 @@ export function AdminAlbumDetailClient({
 
               <button
                 type="button"
-                onClick={() => setEditOpen(true)}
+                onClick={() => {
+                  setEditTitle(album.title);
+                  setEditClientName(album.client_name);
+                  setEditMaxSelections(
+                    album.max_selections ? String(album.max_selections) : ""
+                  );
+                  setEditExpiresAt(
+                    album.expires_at ? album.expires_at.slice(0, 10) : ""
+                  );
+                  setEditOpen(true);
+                }}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors hover:bg-white/10 cursor-pointer"
                 style={{
                   backgroundColor: "var(--bg-surface-2)",

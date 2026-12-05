@@ -45,11 +45,19 @@ export default async function PublicPortfolioAlbumPage({
     getSetting("studio_name"),
   ]);
 
+  // Strip private client selection flags before serializing to public Portfolio
+  const publicPhotos = photos.map((p) => ({
+    ...p,
+    is_hearted: 0,
+    hearted_at: null,
+    size_bytes: 0,
+  }));
+
   return (
     <PortfolioAlbumView
       studioName={studioRaw || "Quy Studio"}
       albumTitle={album.title}
-      photos={photos}
+      photos={publicPhotos}
     />
   );
 }
