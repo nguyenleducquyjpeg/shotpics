@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import {
   getPublicAppSettings,
-  getSetting,
   isAdminAuthenticated,
   setSetting,
 } from "@/lib/db";
-import { hashPassword, verifyPassword } from "@/lib/auth";
+import { isSameOriginRequest } from "@/lib/auth";
+
+function hasDangerousScheme(value: string): boolean {
+  return /^(javascript|data|vbscript):/i.test(value.trim());
+}
 
 export async function GET() {
   if (!(await isAdminAuthenticated())) {
@@ -15,6 +18,9 @@ export async function GET() {
 }
 
 export async function PATCH(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
+  }
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   }
@@ -30,8 +36,6 @@ export async function PATCH(request: Request) {
       contact_instagram?: string;
       google_drive_api_key?: string;
       clear_drive_api_key?: boolean;
-      current_password?: string;
-      new_password?: string;
     };
 
     if (typeof body.studio_name === "string") {
@@ -39,20 +43,33 @@ export async function PATCH(request: Request) {
       await setSetting("studio_name", name.slice(0, 60));
     }
     if (typeof body.studio_tagline === "string") {
-      await setSetting("studio_tagline", body.studio_tagline.trim().slice(0, 140));
+      await setSetting(
+        "studio_tagline",
+        body.studio_tagline.trim().slice(0, 140)
+      );
     }
     if (typeof body.studio_bio === "string") {
       await setSetting("studio_bio", body.studio_bio.trim().slice(0, 500));
     }
     if (typeof body.contact_phone === "string") {
-      await setSetting("contact_phone", body.contact_phone.trim().slice(0, 40));
+      await setSetting(
+        "contact_phone",
+        body.contact_phone.trim().slice(0, 40)
+      );
     }
     if (typeof body.contact_zalo === "string") {
-      await setSetting("contact_zalo", body.contact_zalo.trim().slice(0, 200));
+      const val = body.contact_zalo.trim().slice(0, 200);
+      if (hasDangerousScheme(val)) {
+        return NextResponse.json(
+          { error: "Link Zalo không hợp lệ." },
+          { status: 400 }
+        );
+      }
+      await setSetting("contact_zalo", val);
     }
     if (typeof body.contact_facebook === "string") {
       const val = body.contact_facebook.trim().slice(0, 200);
-      if (/^(javascript|data|vbscript):/i.test(val)) {
+      if (hasDangerousScheme(val)) {
         return NextResponse.json(
           { error: "Link Facebook không hợp lệ." },
           { status: 400 }
@@ -62,7 +79,7 @@ export async function PATCH(request: Request) {
     }
     if (typeof body.contact_instagram === "string") {
       const val = body.contact_instagram.trim().slice(0, 200);
-      if (/^(javascript|data|vbscript):/i.test(val)) {
+      if (hasDangerousScheme(val)) {
         return NextResponse.json(
           { error: "Link Instagram không hợp lệ." },
           { status: 400 }
@@ -77,26 +94,10 @@ export async function PATCH(request: Request) {
       typeof body.google_drive_api_key === "string" &&
       body.google_drive_api_key.trim().length > 0
     ) {
-      await setSetting("google_drive_api_key", body.google_drive_api_key.trim());
-    }
-
-    if (body.new_password) {
-      const current = body.current_password || "";
-      const storedHash = await getSetting("admin_password_hash");
-      if (!verifyPassword(current, storedHash)) {
-        return NextResponse.json(
-          { error: "Mật khẩu hiện tại không đúng." },
-          { status: 400 }
-        );
-      }
-      if (body.new_password.trim().length < 6) {
-        return NextResponse.json(
-          { error: "Mật khẩu mới phải có ít nhất 6 ký tự." },
-          { status: 400 }
-        );
-      }
-      await setSetting("admin_password_hash", hashPassword(body.new_password.trim()));
-      await setSetting("using_default_password", "0");
+      await setSetting(
+        "google_drive_api_key",
+        body.google_drive_api_key.trim().slice(0, 200)
+      );
     }
 
     return NextResponse.json({

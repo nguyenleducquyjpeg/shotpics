@@ -12,6 +12,7 @@ import {
   fetchDriveFolderImages,
 } from "@/lib/google-drive";
 import { DEMO_ALBUM_PRESET } from "@/lib/demo-data";
+import { isSameOriginRequest } from "@/lib/auth";
 
 export async function GET() {
   if (!(await isAdminAuthenticated())) {
@@ -22,6 +23,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
+  }
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   }

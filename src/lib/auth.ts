@@ -68,8 +68,22 @@ export function slugify(text: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 40);
-  const suffix = crypto.randomBytes(3).toString("hex");
+  const suffix = crypto.randomBytes(5).toString("hex");
   return normalized ? `${normalized}-${suffix}` : `album-${suffix}`;
+}
+
+export function isSameOriginRequest(request: Request): boolean {
+  const origin = request.headers.get("origin");
+  if (!origin) return true; // Non-browser / same-origin fetch without Origin header
+  const host =
+    request.headers.get("x-forwarded-host") || request.headers.get("host");
+  if (!host) return false;
+  try {
+    const parsedOrigin = new URL(origin);
+    return parsedOrigin.host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
 }
 
 export function generateId(prefix = ""): string {

@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated, togglePhotoHeart } from "@/lib/db";
+import { isSameOriginRequest } from "@/lib/auth";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
+  }
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   }

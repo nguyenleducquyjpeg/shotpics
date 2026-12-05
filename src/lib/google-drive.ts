@@ -101,6 +101,9 @@ async function fetchViaDriveApi(
   folderId: string,
   apiKey: string
 ): Promise<DriveFetchResult> {
+  if (!/^[a-zA-Z0-9_-]{10,100}$/.test(folderId)) {
+    throw new Error("Mã thư mục Google Drive không hợp lệ.");
+  }
   const photos: SyncPhotoInput[] = [];
   let pageToken: string | undefined;
 

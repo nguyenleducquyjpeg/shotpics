@@ -7,11 +7,15 @@ import {
   syncAlbumPhotos,
 } from "@/lib/db";
 import { fetchDriveFolderImages } from "@/lib/google-drive";
+import { isSameOriginRequest } from "@/lib/auth";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
+  }
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   }

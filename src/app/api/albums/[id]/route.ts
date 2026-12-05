@@ -6,6 +6,7 @@ import {
   isAdminAuthenticated,
   updateAlbumRecord,
 } from "@/lib/db";
+import { isSameOriginRequest } from "@/lib/auth";
 
 export async function GET(
   _request: Request,
@@ -32,6 +33,9 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
+  }
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   }
@@ -144,9 +148,12 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json({ error: "Invalid origin." }, { status: 403 });
+  }
   if (!(await isAdminAuthenticated())) {
     return NextResponse.json({ error: "Chưa đăng nhập." }, { status: 401 });
   }
