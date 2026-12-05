@@ -386,7 +386,7 @@ export async function listPublicPortfolioAlbums(): Promise<AlbumWithStats[]> {
 }
 
 export async function listPublicPortfolioShowcasePhotos(
-  limit = 16
+  limit = 20
 ): Promise<Photo[]> {
   const db = await ensureInitialized();
   const res = await db.execute({
@@ -395,7 +395,7 @@ export async function listPublicPortfolioShowcasePhotos(
       FROM photos p
       INNER JOIN albums a ON a.id = p.album_id
       WHERE a.is_public_portfolio = 1
-      ORDER BY a.created_at DESC, p.sort_order ASC
+      ORDER BY RANDOM()
       LIMIT ?
     `,
     args: [limit],

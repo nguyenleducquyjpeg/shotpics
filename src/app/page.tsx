@@ -97,7 +97,7 @@ export default async function PortfolioHomePage() {
   const [profile, albums, showcasePhotos] = await Promise.all([
     getPublicStudioProfile(),
     listPublicPortfolioAlbums(),
-    listPublicPortfolioShowcasePhotos(16),
+    listPublicPortfolioShowcasePhotos(20),
   ]);
 
   // Ensure enough slides for a seamless infinite marquee loop
@@ -169,7 +169,7 @@ export default async function PortfolioHomePage() {
       <section className="relative overflow-hidden border-b border-white/10 min-h-[540px] sm:min-h-[600px] flex items-center">
         {marqueeSlides.length > 0 ? (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="animate-portfolio-marquee h-full flex items-stretch gap-3 opacity-55">
+            <div className="animate-portfolio-marquee h-full flex items-stretch gap-3 opacity-65">
               {[0, 1].map((dup) => (
                 <div key={dup} className="flex h-full shrink-0 gap-3">
                   {marqueeSlides.map((photo, idx) => (
