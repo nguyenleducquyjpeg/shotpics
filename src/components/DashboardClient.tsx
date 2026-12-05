@@ -152,7 +152,7 @@ export function DashboardClient({
         lockedCount={lockedCount}
       />
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-8 sm:px-6 lg:px-8">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:py-8 sm:px-6 lg:px-8">
         {/* Header Row - matching Shotpik */}
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -259,19 +259,40 @@ export function DashboardClient({
           </div>
         </div>
 
-        {/* Action & Filter Pills Bar - matching Shotpik */}
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setModalOpen(true)}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#e53935] px-5 text-sm font-semibold text-white shadow-lg shadow-red-600/25 transition-all hover:bg-[#ef4444] active:scale-[0.98] cursor-pointer"
-          >
-            <Plus className="h-4 w-4 stroke-[2.5]" />
-            <span>Tạo album</span>
-          </button>
+        {/* Action & Filter Pills Bar - matching Shotpik, single-line scrollable on mobile */}
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex items-center justify-between gap-2 sm:contents">
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#e53935] px-5 text-sm font-semibold text-white shadow-lg shadow-red-600/25 transition-all hover:bg-[#ef4444] active:scale-[0.98] cursor-pointer"
+            >
+              <Plus className="h-4 w-4 stroke-[2.5]" />
+              <span>Tạo album</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={creatingDemo}
+              onClick={handleCreateDemoAlbum}
+              className="sm:order-3 sm:ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors hover:border-red-500/40 cursor-pointer disabled:opacity-60"
+              style={{
+                backgroundColor: "var(--bg-surface)",
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              {creatingDemo ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+              )}
+              <span>Album mẫu</span>
+            </button>
+          </div>
 
           <div
-            className="inline-flex flex-wrap items-center gap-1 rounded-full p-1"
+            className="no-scrollbar flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1 sm:order-2"
             style={{ backgroundColor: "var(--bg-pill)" }}
           >
             {(
@@ -289,7 +310,7 @@ export function DashboardClient({
                   key={key}
                   type="button"
                   onClick={() => setStatusFilter(key)}
-                  className="rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+                  className="shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
                   style={{
                     backgroundColor: active
                       ? "var(--bg-pill-active)"
@@ -304,25 +325,6 @@ export function DashboardClient({
               );
             })}
           </div>
-
-          <button
-            type="button"
-            disabled={creatingDemo}
-            onClick={handleCreateDemoAlbum}
-            className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors hover:border-red-500/40 cursor-pointer disabled:opacity-60"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            {creatingDemo ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
-            )}
-            <span>Tạo album mẫu xem thử</span>
-          </button>
         </div>
 
         {/* Empty State */}
