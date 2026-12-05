@@ -366,7 +366,7 @@ export function ClientGalleryView({
             </button>
           </div>
         ) : (
-          <div className="columns-2 gap-3 sm:columns-3 lg:columns-4 xl:columns-5 space-y-3">
+          <div className="columns-2 gap-3 sm:columns-3 lg:columns-4 space-y-3">
             {visiblePhotos.map((photo, index) => {
               const isHearted = photo.is_hearted === 1;
               return (
