@@ -12,7 +12,10 @@ import {
   Lock,
 } from "lucide-react";
 import type { Photo } from "@/lib/types";
-import { getClientPhotoUrl } from "@/lib/client-utils";
+import {
+  getClientPhotoUrl,
+  handleDriveImageError,
+} from "@/lib/client-utils";
 
 interface PhotoLightboxProps {
   photos: Photo[];
@@ -90,6 +93,7 @@ export function PhotoLightbox({
       const p = photos[idx];
       if (p) {
         const img = new window.Image();
+        img.referrerPolicy = "no-referrer";
         img.src = getClientPhotoUrl(p, 1800);
       }
     });
@@ -203,6 +207,10 @@ export function PhotoLightbox({
             key={photo.id}
             src={getClientPhotoUrl(photo, zoomed ? 2400 : 1800)}
             alt={photo.filename}
+            referrerPolicy="no-referrer"
+            onError={(e) =>
+              handleDriveImageError(e, photo, zoomed ? 2400 : 1800)
+            }
             onLoad={() => setImgLoaded(true)}
             onClick={() => setZoomed((z) => !z)}
             className={`rounded-lg transition-all duration-200 ${

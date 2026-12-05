@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   title: "Quy Studio — Chọn & Duyệt Ảnh Online",
   description:
     "Nền tảng gửi album Google Drive cho khách xem, thả tim chọn ảnh và xuất nhanh danh sách file cho Lightroom / Capture One.",
+  referrer: "no-referrer",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

@@ -12,7 +12,10 @@ import {
   Images,
 } from "lucide-react";
 import type { Photo } from "@/lib/types";
-import { getClientPhotoUrl } from "@/lib/client-utils";
+import {
+  getClientPhotoUrl,
+  handleDriveImageError,
+} from "@/lib/client-utils";
 import { PhotoLightbox } from "./PhotoLightbox";
 import { ToastContainer, type ToastItem } from "./Toast";
 
@@ -195,11 +198,15 @@ export function ClientGalleryView({
     <div className="min-h-screen bg-[#0b0b0d] text-[#f5f5f7]">
       {/* Hero Cover Banner */}
       <section className="relative overflow-hidden border-b border-white/10">
-        {coverUrl && (
+        {coverUrl && album.cover_photo && (
           <div className="absolute inset-0">
             <img
               src={coverUrl}
               alt={album.title}
+              referrerPolicy="no-referrer"
+              onError={(e) =>
+                handleDriveImageError(e, album.cover_photo!, 1600)
+              }
               className="h-full w-full object-cover opacity-30 blur-sm scale-105"
             />
             <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-[#0b0b0d]/75 to-[#0b0b0d]" />
@@ -386,6 +393,8 @@ export function ClientGalleryView({
                       src={getClientPhotoUrl(photo, 720)}
                       alt={photo.filename}
                       loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleDriveImageError(e, photo, 720)}
                       className="block w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
 
@@ -490,6 +499,8 @@ export function ClientGalleryView({
                     <img
                       src={getClientPhotoUrl(p, 300)}
                       alt={p.filename}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleDriveImageError(e, p, 300)}
                       className="h-full w-full object-cover"
                     />
                     <span className="absolute inset-x-0 bottom-0 truncate bg-black/70 px-1 py-0.5 text-[9px] text-white/90">

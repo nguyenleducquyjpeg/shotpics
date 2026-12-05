@@ -13,7 +13,10 @@ import {
   ZoomOut,
 } from "lucide-react";
 import type { Photo } from "@/lib/types";
-import { getClientPhotoUrl } from "@/lib/client-utils";
+import {
+  getClientPhotoUrl,
+  handleDriveImageError,
+} from "@/lib/client-utils";
 
 export function PortfolioAlbumView({
   studioName,
@@ -107,6 +110,8 @@ export function PortfolioAlbumView({
                 src={getClientPhotoUrl(photo, 800)}
                 alt={photo.filename}
                 loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={(e) => handleDriveImageError(e, photo, 800)}
                 className="block w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.03]"
               />
             </button>
@@ -182,6 +187,10 @@ export function PortfolioAlbumView({
                 key={currentPhoto.id}
                 src={getClientPhotoUrl(currentPhoto, zoomed ? 2400 : 1800)}
                 alt={currentPhoto.filename}
+                referrerPolicy="no-referrer"
+                onError={(e) =>
+                  handleDriveImageError(e, currentPhoto, zoomed ? 2400 : 1800)
+                }
                 onLoad={() => setImgLoaded(true)}
                 onClick={() => setZoomed((z) => !z)}
                 className={`rounded-lg transition-opacity duration-200 ${

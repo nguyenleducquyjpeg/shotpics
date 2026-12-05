@@ -19,7 +19,45 @@ export function getClientPhotoUrl(
     }
     return photo.direct_url;
   }
-  return `/api/drive/image/${encodeURIComponent(photo.drive_file_id)}?w=${width}`;
+  const safeW = Math.min(Math.max(Math.round(width), 200), 2400);
+  // Load directly from Google's global CDN (0 Vercel bandwidth, 2-3x faster!)
+  return `https://lh3.googleusercontent.com/d/${encodeURIComponent(
+    photo.drive_file_id
+  )}=w${safeW}`;
+}
+
+export function getClientPhotoFallbackUrl(
+  photo: { drive_file_id: string; direct_url: string | null },
+  width: number
+): string | null {
+  if (photo.direct_url) return null;
+  const safeW = Math.min(Math.max(Math.round(width), 200), 2400);
+  return `https://drive.google.com/thumbnail?id=${encodeURIComponent(
+    photo.drive_file_id
+  )}&sz=w${safeW}`;
+}
+
+export function handleDriveImageError(
+  e: React.SyntheticEvent<HTMLImageElement>,
+  photo: { drive_file_id: string; direct_url: string | null },
+  width: number
+): void {
+  const img = e.currentTarget;
+  const stage = img.dataset.fallbackStage || "0";
+  if (stage === "0") {
+    const fallback = getClientPhotoFallbackUrl(photo, width);
+    if (fallback) {
+      img.dataset.fallbackStage = "1";
+      img.src = fallback;
+      return;
+    }
+  }
+  if (stage === "1" && !photo.direct_url) {
+    img.dataset.fallbackStage = "2";
+    img.src = `/api/drive/image/${encodeURIComponent(
+      photo.drive_file_id
+    )}?w=${Math.min(Math.max(Math.round(width), 200), 2400)}`;
+  }
 }
 
 export function stripFileExtension(filename: string): string {

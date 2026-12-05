@@ -22,7 +22,10 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import type { AlbumWithStats } from "@/lib/types";
-import { getClientPhotoUrl } from "@/lib/client-utils";
+import {
+  getClientPhotoUrl,
+  handleDriveImageError,
+} from "@/lib/client-utils";
 import { TopNav } from "./TopNav";
 import { CreateAlbumModal } from "./CreateAlbumModal";
 import { CoverPickerModal } from "./CoverPickerModal";
@@ -549,11 +552,15 @@ export function DashboardClient({
                       borderColor: "var(--border-subtle)",
                     }}
                   >
-                    {coverUrl ? (
+                    {coverUrl && album.cover_photo ? (
                       <img
                         src={coverUrl}
                         alt={album.title}
                         loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) =>
+                          handleDriveImageError(e, album.cover_photo!, 640)
+                        }
                         className="h-full w-full object-cover object-[50%_20%] transition-transform duration-500 group-hover:scale-[1.04]"
                       />
                     ) : (
@@ -733,10 +740,14 @@ export function DashboardClient({
                     className="h-14 w-22 shrink-0 overflow-hidden rounded-lg"
                     style={{ backgroundColor: "var(--bg-surface-2)" }}
                   >
-                    {coverUrl ? (
+                    {coverUrl && album.cover_photo ? (
                       <img
                         src={coverUrl}
                         alt={album.title}
+                        referrerPolicy="no-referrer"
+                        onError={(e) =>
+                          handleDriveImageError(e, album.cover_photo!, 320)
+                        }
                         className="h-full w-full object-cover"
                       />
                     ) : (

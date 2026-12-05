@@ -287,5 +287,7 @@ export function getPhotoImageUrl(
     }
     return photo.direct_url;
   }
-  return `/api/drive/image/${encodeURIComponent(photo.drive_file_id)}?w=${width}`;
+  return `https://lh3.googleusercontent.com/d/${encodeURIComponent(
+    photo.drive_file_id
+  )}=w${width}`;
 }

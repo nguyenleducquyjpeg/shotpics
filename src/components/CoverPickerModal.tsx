@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import { X, Check, Loader2, Image as ImageIcon } from "lucide-react";
 import type { AlbumWithStats, Photo } from "@/lib/types";
-import { getClientPhotoUrl } from "@/lib/client-utils";
+import {
+  getClientPhotoUrl,
+  handleDriveImageError,
+} from "@/lib/client-utils";
 
 interface CoverPickerModalProps {
   album: AlbumWithStats | null;
@@ -146,6 +149,8 @@ export function CoverPickerModal({
                         src={getClientPhotoUrl(photo, 480)}
                         alt={photo.filename}
                         loading="lazy"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleDriveImageError(e, photo, 480)}
                         className="h-full w-full object-cover object-[50%_20%] transition-transform duration-300 group-hover:scale-105"
                       />
                       {isSelected && (

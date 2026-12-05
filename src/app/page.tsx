@@ -191,6 +191,7 @@ export default async function PortfolioHomePage() {
                         src={getClientPhotoUrl(photo, 900)}
                         alt=""
                         aria-hidden="true"
+                        referrerPolicy="no-referrer"
                         className="h-full w-full object-cover object-[50%_20%]"
                       />
                     </div>
@@ -327,6 +328,7 @@ export default async function PortfolioHomePage() {
                           src={coverUrl}
                           alt={album.title}
                           loading="lazy"
+                          referrerPolicy="no-referrer"
                           className="h-full w-full object-cover object-[50%_20%] transition-transform duration-700 group-hover:scale-[1.06]"
                         />
                       ) : (

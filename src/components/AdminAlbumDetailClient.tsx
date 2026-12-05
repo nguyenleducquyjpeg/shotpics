@@ -35,6 +35,7 @@ import type { AlbumWithStats, ExportFormat, Photo } from "@/lib/types";
 import {
   formatSelectedFilenames,
   getClientPhotoUrl,
+  handleDriveImageError,
 } from "@/lib/client-utils";
 import { PhotoLightbox } from "./PhotoLightbox";
 import { CoverPickerModal } from "./CoverPickerModal";
@@ -528,10 +529,14 @@ export function AdminAlbumDetailClient({
         >
           {/* Wide Cinematic Cover Banner */}
           <div className="relative h-36 sm:h-48 w-full overflow-hidden rounded-xl bg-[#18181f]">
-            {coverUrl ? (
+            {coverUrl && album.cover_photo ? (
               <img
                 src={coverUrl}
                 alt={album.title}
+                referrerPolicy="no-referrer"
+                onError={(e) =>
+                  handleDriveImageError(e, album.cover_photo!, 1600)
+                }
                 className="h-full w-full object-cover object-[50%_22%]"
               />
             ) : (
@@ -1136,6 +1141,8 @@ export function AdminAlbumDetailClient({
                     src={getClientPhotoUrl(photo, 800)}
                     alt={photo.filename}
                     loading="lazy"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleDriveImageError(e, photo, 800)}
                     className="block w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                   />
 
