@@ -385,6 +385,24 @@ export async function listPublicPortfolioAlbums(): Promise<AlbumWithStats[]> {
   );
 }
 
+export async function listPublicPortfolioShowcasePhotos(
+  limit = 16
+): Promise<Photo[]> {
+  const db = await ensureInitialized();
+  const res = await db.execute({
+    sql: `
+      SELECT p.*
+      FROM photos p
+      INNER JOIN albums a ON a.id = p.album_id
+      WHERE a.is_public_portfolio = 1
+      ORDER BY a.created_at DESC, p.sort_order ASC
+      LIMIT ?
+    `,
+    args: [limit],
+  });
+  return res.rows.map(rowToPhoto);
+}
+
 export async function getAlbumWithStatsById(
   id: string
 ): Promise<AlbumWithStats | null> {

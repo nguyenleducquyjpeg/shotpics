@@ -30,6 +30,7 @@ import {
 } from "@/lib/client-utils";
 import { TopNav } from "./TopNav";
 import { PhotoLightbox } from "./PhotoLightbox";
+import { CoverPickerModal } from "./CoverPickerModal";
 import { ToastContainer, type ToastItem } from "./Toast";
 
 type PhotoFilter = "all" | "hearted" | "unhearted";
@@ -56,6 +57,7 @@ export function AdminAlbumDetailClient({
   const [syncing, setSyncing] = useState(false);
   const [togglingLock, setTogglingLock] = useState(false);
   const [togglingPortfolio, setTogglingPortfolio] = useState(false);
+  const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editTitle, setEditTitle] = useState(initialAlbum.title);
   const [editClientName, setEditClientName] = useState(
@@ -504,6 +506,20 @@ export function AdminAlbumDetailClient({
 
               <button
                 type="button"
+                onClick={() => setCoverPickerOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium hover:bg-white/5 transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              >
+                <ImageIcon className="h-3.5 w-3.5 text-sky-400" />
+                <span>Đổi ảnh bìa</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setEditOpen(true)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium hover:bg-white/5 transition-colors cursor-pointer"
                 style={{
@@ -737,7 +753,7 @@ export function AdminAlbumDetailClient({
                       src={getClientPhotoUrl(photo, 600)}
                       alt={photo.filename}
                       loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      className="h-full w-full object-cover object-[50%_20%] transition-transform duration-300 group-hover:scale-[1.03]"
                     />
 
                     {/* Heart Button */}
@@ -958,6 +974,16 @@ export function AdminAlbumDetailClient({
           </div>
         </div>
       )}
+
+      <CoverPickerModal
+        album={coverPickerOpen ? album : null}
+        photos={photos}
+        onClose={() => setCoverPickerOpen(false)}
+        onUpdated={(updated) => {
+          setAlbum(updated);
+          pushToast("success", "Đã cập nhật ảnh bìa album!");
+        }}
+      />
 
       <ToastContainer
         toasts={toasts}

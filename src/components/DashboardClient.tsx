@@ -23,6 +23,7 @@ import type { AlbumWithStats } from "@/lib/types";
 import { getClientPhotoUrl } from "@/lib/client-utils";
 import { TopNav } from "./TopNav";
 import { CreateAlbumModal } from "./CreateAlbumModal";
+import { CoverPickerModal } from "./CoverPickerModal";
 import { ToastContainer, type ToastItem } from "./Toast";
 
 type FilterStatus = "all" | "selecting" | "portfolio" | "expiring" | "locked";
@@ -47,6 +48,8 @@ export function DashboardClient({
   const [sortBy, setSortBy] = useState<SortOption>("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [modalOpen, setModalOpen] = useState(false);
+  const [coverPickerAlbum, setCoverPickerAlbum] =
+    useState<AlbumWithStats | null>(null);
   const [creatingDemo, setCreatingDemo] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
@@ -400,7 +403,7 @@ export function DashboardClient({
                         src={coverUrl}
                         alt={album.title}
                         loading="lazy"
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
+                        className="h-full w-full object-cover object-[50%_20%] transition-transform duration-500 group-hover:scale-[1.04]"
                       />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center opacity-30">
@@ -443,7 +446,20 @@ export function DashboardClient({
                     )}
 
                     {/* Hover Quick Actions */}
-                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1.5 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-end gap-1.5 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-2.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setCoverPickerAlbum(album);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md hover:bg-white/25 cursor-pointer"
+                        title="Đổi ảnh bìa album"
+                      >
+                        <ImageIcon className="h-3 w-3" />
+                        <span>Đổi bìa</span>
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => handleCopyClientLink(e, album.slug)}
@@ -612,6 +628,17 @@ export function DashboardClient({
           if (warning) {
             pushToast("info", warning);
           }
+        }}
+      />
+
+      <CoverPickerModal
+        album={coverPickerAlbum}
+        onClose={() => setCoverPickerAlbum(null)}
+        onUpdated={(updated) => {
+          setAlbums((prev) =>
+            prev.map((a) => (a.id === updated.id ? updated : a))
+          );
+          pushToast("success", `Đã đổi ảnh bìa cho album "${updated.title}"!`);
         }}
       />
 

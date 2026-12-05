@@ -64,6 +64,28 @@ body {
   animation: heartPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@keyframes portfolioMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-portfolio-marquee {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: portfolioMarquee 55s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-portfolio-marquee {
+    animation: none;
+  }
+}
+
 /* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
