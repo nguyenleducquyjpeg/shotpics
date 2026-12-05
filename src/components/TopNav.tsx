@@ -26,6 +26,11 @@ export function TopNav({
   const [theme, setTheme] = useState<"dark" | "light">("dark");
 
   useEffect(() => {
+    try {
+      localStorage.setItem("quystudio_owner", "1");
+    } catch {
+      // ignore
+    }
     const saved = localStorage.getItem("shotpics_theme");
     if (saved === "light") {
       setTheme("light");
@@ -108,12 +113,11 @@ export function TopNav({
             </Link>
             <Link
               href="/"
-              target="_blank"
-              className="hidden sm:flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors hover:opacity-100"
+              className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors hover:opacity-100"
               style={{
                 color: "var(--text-secondary)",
               }}
-              title="Mở trang chủ Portfolio công khai"
+              title="Chuyển sang trang chủ Portfolio"
             >
               <Globe className="h-3.5 w-3.5" />
               <span>Portfolio</span>

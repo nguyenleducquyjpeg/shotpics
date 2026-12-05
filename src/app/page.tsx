@@ -13,6 +13,7 @@ import {
   listPublicPortfolioAlbums,
 } from "@/lib/db";
 import { getClientPhotoUrl } from "@/lib/client-utils";
+import { OwnerQuickSwitch } from "@/components/OwnerQuickSwitch";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +88,7 @@ export default async function PortfolioHomePage() {
                 Liên hệ
               </a>
             )}
+            <OwnerQuickSwitch />
           </nav>
         </div>
       </header>
