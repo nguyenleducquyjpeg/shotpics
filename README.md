@@ -4,7 +4,7 @@ Mã nguồn mở giúp bất kỳ nhiếp ảnh gia / studio nào cũng có th�
 
 > **Demo thực tế:** [Quy Studio Portfolio](https://album-quystudio.vercel.app)
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnguyenleducquy%2Fshotpics&env=TURSO_DATABASE_URL,TURSO_AUTH_TOKEN,OWNER_SECRET_KEY,SESSION_SECRET,STUDIO_NAME&envDescription=Nh%E1%BA%ADp%20th%C3%B4ng%20tin%20Database%20Turso%20mi%E1%BB%85n%20ph%C3%AD%20v%C3%A0%20chu%E1%BB%97i%20b%C3%AD%20m%E1%BA%ADt%20ri%C3%AAng%20c%E1%BB%A7a%20Studio%20b%E1%BA%A1n&project-name=my-photo-studio&repository-name=my-photo-studio)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnguyenleducquyjpeg%2Fshotpics&env=TURSO_DATABASE_URL,TURSO_AUTH_TOKEN,OWNER_SECRET_KEY,SESSION_SECRET,STUDIO_NAME&envDescription=Nh%E1%BA%ADp%20th%C3%B4ng%20tin%20Database%20Turso%20mi%E1%BB%85n%20ph%C3%AD%20v%C3%A0%20chu%E1%BB%97i%20b%C3%AD%20m%E1%BA%ADt%20ri%C3%AAng%20c%E1%BB%A7a%20Studio%20b%E1%BA%A1n&project-name=my-photo-studio&repository-name=my-photo-studio)
 
 ---
 
@@ -88,7 +88,7 @@ Mặc định không cần API Key, hệ thống vẫn đọc được các thư
 Khi chạy local trên máy tính, bạn **không cần tài khoản Turso** — hệ thống tự lưu database SQLite tại `./data/shotpics.db`.
 
 ```bash
-git clone https://github.com/nguyenleducquy/shotpics.git
+git clone https://github.com/nguyenleducquyjpeg/shotpics.git
 cd shotpics
 npm install
 cp .env.example .env.local
