@@ -10,9 +10,11 @@ import {
   ZoomOut,
   Image as ImageIcon,
   Lock,
+  Download,
 } from "lucide-react";
 import type { Photo } from "@/lib/types";
 import {
+  getClientPhotoDownloadUrl,
   getClientPhotoUrl,
   handleDriveImageError,
 } from "@/lib/client-utils";
@@ -24,6 +26,8 @@ interface PhotoLightboxProps {
   onNavigate: (nextIndex: number) => void;
   onToggleHeart: (photo: Photo) => void;
   isLocked?: boolean;
+  hideHeart?: boolean;
+  allowDownload?: boolean;
   canSetCover?: boolean;
   coverPhotoId?: string | null;
   onSetCover?: (photo: Photo) => void;
@@ -38,6 +42,8 @@ export function PhotoLightbox({
   onNavigate,
   onToggleHeart,
   isLocked = false,
+  hideHeart = false,
+  allowDownload = false,
   canSetCover = false,
   coverPhotoId,
   onSetCover,
@@ -76,7 +82,8 @@ export function PhotoLightbox({
       } else if (
         (e.key === " " || e.key.toLowerCase() === "h") &&
         photo &&
-        !isLocked
+        !isLocked &&
+        !hideHeart
       ) {
         e.preventDefault();
         onToggleHeart(photo);
@@ -84,19 +91,17 @@ export function PhotoLightbox({
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentIndex, hasPrev, hasNext, photo, isLocked, onClose, onNavigate, onToggleHeart]);
+  }, [currentIndex, hasPrev, hasNext, photo, isLocked, hideHeart, onClose, onNavigate, onToggleHeart]);
 
-  // Preload adjacent photos
+  // Preload only the next photo at mobile-safe resolution to avoid iOS OOM crashes
   useEffect(() => {
-    const preloadIndices = [currentIndex - 1, currentIndex + 1];
-    preloadIndices.forEach((idx) => {
-      const p = photos[idx];
-      if (p) {
-        const img = new window.Image();
-        img.referrerPolicy = "no-referrer";
-        img.src = getClientPhotoUrl(p, 1800);
-      }
-    });
+    const nextPhoto = photos[currentIndex + 1];
+    if (nextPhoto) {
+      const img = new window.Image();
+      img.referrerPolicy = "no-referrer";
+      img.decoding = "async";
+      img.src = getClientPhotoUrl(nextPhoto, 1280);
+    }
   }, [currentIndex, photos]);
 
   if (!photo) return null;
@@ -106,7 +111,7 @@ export function PhotoLightbox({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white backdrop-blur-md select-none"
+      className="fixed inset-0 z-50 flex flex-col bg-black/96 text-white select-none"
       onTouchStart={(e) => {
         touchStartX.current = e.touches[0]?.clientX ?? null;
       }}
@@ -131,7 +136,7 @@ export function PhotoLightbox({
         </div>
 
         <div className="flex items-center gap-2">
-          {typeof heartedCount === "number" && (
+          {!hideHeart && typeof heartedCount === "number" && (
             <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-medium text-white/85">
               <Heart className="h-3.5 w-3.5 fill-red-500 text-red-500" />
               {maxSelections
@@ -153,6 +158,19 @@ export function PhotoLightbox({
               <ImageIcon className="h-3.5 w-3.5" />
               {isCover ? "Ảnh bìa hiện tại" : "Đặt làm ảnh bìa"}
             </button>
+          )}
+
+          {allowDownload && (
+            <a
+              href={getClientPhotoDownloadUrl(photo)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/15 px-3 sm:px-3.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors"
+              title={`Tải ảnh gốc ${photo.filename}`}
+            >
+              <Download className="h-4 w-4" />
+              <span className="hidden sm:inline">Tải ảnh</span>
+            </a>
           )}
 
           <button
@@ -205,11 +223,12 @@ export function PhotoLightbox({
           )}
           <img
             key={photo.id}
-            src={getClientPhotoUrl(photo, zoomed ? 2400 : 1800)}
+            src={getClientPhotoUrl(photo, zoomed ? 2048 : 1280)}
             alt={photo.filename}
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={(e) =>
-              handleDriveImageError(e, photo, zoomed ? 2400 : 1800)
+              handleDriveImageError(e, photo, zoomed ? 2048 : 1280)
             }
             onLoad={() => setImgLoaded(true)}
             onClick={() => setZoomed((z) => !z)}
@@ -237,12 +256,24 @@ export function PhotoLightbox({
       <div className="flex items-center justify-between gap-4 border-t border-white/10 bg-black/75 px-4 py-3.5 sm:px-6">
         <div className="hidden sm:flex items-center gap-3 text-xs text-white/50">
           <span>← / → chuyển ảnh</span>
-          {!isLocked && <span>• Phím Space hoặc H để thả tim</span>}
+          {!isLocked && !hideHeart && <span>• Phím Space hoặc H để thả tim</span>}
           <span>• Esc để đóng</span>
         </div>
 
         <div className="flex flex-1 sm:flex-initial items-center justify-center sm:justify-end gap-3">
-          {isLocked ? (
+          {hideHeart ? (
+            allowDownload ? (
+              <a
+                href={getClientPhotoDownloadUrl(photo)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/30 hover:bg-emerald-500 transition-colors"
+              >
+                <Download className="h-4 w-4" />
+                <span>Tải ảnh chất lượng cao</span>
+              </a>
+            ) : null
+          ) : isLocked ? (
             <div className="inline-flex items-center gap-2 rounded-full bg-white/10 px-5 py-2.5 text-sm font-medium text-white/75">
               {isHearted ? (
                 <>

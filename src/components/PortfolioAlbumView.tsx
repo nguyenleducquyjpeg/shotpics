@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Camera,
@@ -17,6 +17,10 @@ import {
   getClientPhotoUrl,
   handleDriveImageError,
 } from "@/lib/client-utils";
+import { MasonryGrid } from "./MasonryGrid";
+import { PaginationBar } from "./PaginationBar";
+
+const PORTFOLIO_PAGE_SIZE = 36;
 
 export function PortfolioAlbumView({
   studioName,
@@ -27,10 +31,21 @@ export function PortfolioAlbumView({
   albumTitle: string;
   photos: Photo[];
 }) {
+  const [currentPage, setCurrentPage] = useState(1);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const touchStartX = useRef<number | null>(null);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(photos.length / PORTFOLIO_PAGE_SIZE)
+  );
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const pagedPhotos = useMemo(() => {
+    const start = (safePage - 1) * PORTFOLIO_PAGE_SIZE;
+    return photos.slice(start, start + PORTFOLIO_PAGE_SIZE);
+  }, [photos, safePage]);
 
   const currentPhoto = lightboxIndex !== null ? photos[lightboxIndex] : null;
   const hasPrev = lightboxIndex !== null && lightboxIndex > 0;
@@ -63,9 +78,14 @@ export function PortfolioAlbumView({
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxIndex, hasPrev, hasNext]);
 
+  function handlePageChange(nextPage: number) {
+    setCurrentPage(Math.min(Math.max(1, nextPage), totalPages));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   return (
     <div className="min-h-screen bg-[#09090b] text-[#f5f5f7]">
-      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09090b]/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/10 bg-[#09090b]/95">
         <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <Link
             href="/"
@@ -87,8 +107,8 @@ export function PortfolioAlbumView({
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1440px] px-3 py-8 sm:px-6 sm:py-12 lg:px-8">
-        <div className="mb-8 text-center">
+      <main className="mx-auto max-w-[1440px] px-3 py-8 sm:px-6 sm:py-12 lg:px-8 space-y-5">
+        <div className="mb-4 text-center">
           <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white">
             {albumTitle}
           </h1>
@@ -98,31 +118,53 @@ export function PortfolioAlbumView({
           </p>
         </div>
 
-        <div className="columns-2 gap-3 sm:columns-3 lg:columns-4 space-y-3">
-          {photos.map((photo, index) => (
-            <button
-              key={photo.id}
-              type="button"
-              onClick={() => setLightboxIndex(index)}
-              className="group relative block w-full break-inside-avoid overflow-hidden rounded-xl border border-white/10 bg-[#141418] focus:outline-none hover:border-white/25 cursor-pointer"
-            >
-              <img
-                src={getClientPhotoUrl(photo, 800)}
-                alt={photo.filename}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-                onError={(e) => handleDriveImageError(e, photo, 800)}
-                className="block w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-              />
-            </button>
-          ))}
-        </div>
+        <PaginationBar
+          currentPage={safePage}
+          totalPages={totalPages}
+          totalItems={photos.length}
+          pageSize={PORTFOLIO_PAGE_SIZE}
+          onPageChange={handlePageChange}
+          compact
+        />
+
+        <MasonryGrid
+          items={pagedPhotos}
+          getKey={(p) => p.id}
+          renderItem={(photo, pageIdx) => {
+            const globalIndex = (safePage - 1) * PORTFOLIO_PAGE_SIZE + pageIdx;
+            return (
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(globalIndex)}
+                className="group relative block w-full overflow-hidden rounded-xl border border-white/10 bg-[#141418] focus:outline-none hover:border-white/25 cursor-pointer"
+              >
+                <img
+                  src={getClientPhotoUrl(photo, 520)}
+                  alt={photo.filename}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => handleDriveImageError(e, photo, 520)}
+                  className="block w-full h-auto object-cover"
+                />
+              </button>
+            );
+          }}
+        />
+
+        <PaginationBar
+          currentPage={safePage}
+          totalPages={totalPages}
+          totalItems={photos.length}
+          pageSize={PORTFOLIO_PAGE_SIZE}
+          onPageChange={handlePageChange}
+        />
       </main>
 
       {/* Read-only Lightbox */}
       {currentPhoto && lightboxIndex !== null && (
         <div
-          className="fixed inset-0 z-50 flex flex-col bg-black/95 text-white backdrop-blur-md select-none"
+          className="fixed inset-0 z-50 flex flex-col bg-black/96 text-white select-none"
           onTouchStart={(e) => {
             touchStartX.current = e.touches[0]?.clientX ?? null;
           }}
@@ -185,11 +227,12 @@ export function PortfolioAlbumView({
               )}
               <img
                 key={currentPhoto.id}
-                src={getClientPhotoUrl(currentPhoto, zoomed ? 2400 : 1800)}
+                src={getClientPhotoUrl(currentPhoto, zoomed ? 2048 : 1280)}
                 alt={currentPhoto.filename}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={(e) =>
-                  handleDriveImageError(e, currentPhoto, zoomed ? 2400 : 1800)
+                  handleDriveImageError(e, currentPhoto, zoomed ? 2048 : 1280)
                 }
                 onLoad={() => setImgLoaded(true)}
                 onClick={() => setZoomed((z) => !z)}

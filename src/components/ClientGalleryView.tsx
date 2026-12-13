@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Heart,
   Lock,
@@ -10,14 +10,20 @@ import {
   X,
   Loader2,
   Images,
+  Download,
 } from "lucide-react";
-import type { Photo } from "@/lib/types";
+import type { Photo, WorkflowStatus } from "@/lib/types";
 import {
+  getClientPhotoDownloadUrl,
   getClientPhotoUrl,
   handleDriveImageError,
 } from "@/lib/client-utils";
 import { PhotoLightbox } from "./PhotoLightbox";
+import { MasonryGrid } from "./MasonryGrid";
+import { PaginationBar } from "./PaginationBar";
 import { ToastContainer, type ToastItem } from "./Toast";
+
+const PAGE_SIZE = 36;
 
 export interface PublicAlbumInfo {
   id: string;
@@ -29,7 +35,10 @@ export interface PublicAlbumInfo {
   locked_at: string | null;
   locked_by: "client" | "photographer" | null;
   expires_at: string | null;
+  allow_download: number;
+  workflow_status: WorkflowStatus;
   photo_count: number;
+  edited_count: number;
   hearted_count: number;
   cover_photo: {
     id: string;
@@ -50,12 +59,55 @@ export function ClientGalleryView({
 }) {
   const [album, setAlbum] = useState<PublicAlbumInfo>(initialAlbum);
   const [photos, setPhotos] = useState<Photo[]>(initialPhotos);
+
+  const originalPhotos = useMemo(
+    () => photos.filter((p) => p.category !== "edited"),
+    [photos]
+  );
+  const editedPhotos = useMemo(
+    () => photos.filter((p) => p.category === "edited"),
+    [photos]
+  );
+
+  const hasEditedPhotos = editedPhotos.length > 0;
+  const [activeTab, setActiveTab] = useState<"original" | "edited">(() => {
+    const initialEditedCount = initialPhotos.filter(
+      (p) => p.category === "edited"
+    ).length;
+    if (
+      initialEditedCount > 0 &&
+      (initialAlbum.workflow_status === "delivered" ||
+        initialAlbum.is_locked === 1)
+    ) {
+      return "edited";
+    }
+    return "original";
+  });
   const [filter, setFilter] = useState<"all" | "hearted">("all");
+  const [currentPage, setCurrentPage] = useState(1);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [locking, setLocking] = useState(false);
   const [poppingId, setPoppingId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const galleryTopRef = useRef<HTMLDivElement>(null);
+
+  const isEditedTab = activeTab === "edited" && hasEditedPhotos;
+  const storageKey = `shotpics_page_${initialAlbum.slug}`;
+
+  // Restore last viewed page for original photos so clients never have to scroll from the start again
+  useEffect(() => {
+    if (isEditedTab) return;
+    try {
+      const saved = Number(localStorage.getItem(storageKey) || "1");
+      const maxPages = Math.max(1, Math.ceil(originalPhotos.length / PAGE_SIZE));
+      if (Number.isInteger(saved) && saved >= 1 && saved <= maxPages) {
+        setCurrentPage(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [storageKey, originalPhotos.length, isEditedTab]);
 
   function pushToast(type: ToastItem["type"], message: string) {
     const id = Date.now() + Math.random();
@@ -78,14 +130,102 @@ export function ClientGalleryView({
   const isLocked = album.is_locked === 1 || isExpired;
 
   const heartedPhotos = useMemo(
-    () => photos.filter((p) => p.is_hearted === 1),
-    [photos]
+    () => originalPhotos.filter((p) => p.is_hearted === 1),
+    [originalPhotos]
   );
 
-  const visiblePhotos = useMemo(
-    () => (filter === "hearted" ? heartedPhotos : photos),
-    [filter, heartedPhotos, photos]
-  );
+  const visiblePhotos = useMemo(() => {
+    if (isEditedTab) return editedPhotos;
+    return filter === "hearted" ? heartedPhotos : originalPhotos;
+  }, [isEditedTab, editedPhotos, filter, heartedPhotos, originalPhotos]);
+
+  const totalPages = Math.max(1, Math.ceil(visiblePhotos.length / PAGE_SIZE));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+
+  const pagedPhotos = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return visiblePhotos.slice(start, start + PAGE_SIZE);
+  }, [visiblePhotos, safePage]);
+
+  function handlePageChange(nextPage: number) {
+    const clamped = Math.min(Math.max(1, nextPage), totalPages);
+    setCurrentPage(clamped);
+    if (!isEditedTab && filter === "all") {
+      try {
+        localStorage.setItem(storageKey, String(clamped));
+      } catch {
+        // ignore
+      }
+    }
+    if (galleryTopRef.current) {
+      galleryTopRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  function handleTabChange(nextTab: "original" | "edited") {
+    setActiveTab(nextTab);
+    setLightboxIndex(null);
+    if (nextTab === "edited") {
+      setCurrentPage(1);
+    } else {
+      try {
+        const saved = Number(localStorage.getItem(storageKey) || "1");
+        const maxAllPages = Math.max(
+          1,
+          Math.ceil(originalPhotos.length / PAGE_SIZE)
+        );
+        setCurrentPage(
+          filter === "all" &&
+            Number.isInteger(saved) &&
+            saved >= 1 &&
+            saved <= maxAllPages
+            ? saved
+            : 1
+        );
+      } catch {
+        setCurrentPage(1);
+      }
+    }
+  }
+
+  function handleFilterChange(nextFilter: "all" | "hearted") {
+    setFilter(nextFilter);
+    if (nextFilter === "hearted") {
+      setCurrentPage(1);
+    } else {
+      try {
+        const saved = Number(localStorage.getItem(storageKey) || "1");
+        const maxAllPages = Math.max(
+          1,
+          Math.ceil(originalPhotos.length / PAGE_SIZE)
+        );
+        setCurrentPage(
+          Number.isInteger(saved) && saved >= 1 && saved <= maxAllPages
+            ? saved
+            : 1
+        );
+      } catch {
+        setCurrentPage(1);
+      }
+    }
+  }
+
+  function handleLightboxNavigate(nextGlobalIndex: number) {
+    setLightboxIndex(nextGlobalIndex);
+    const syncedPage = Math.floor(nextGlobalIndex / PAGE_SIZE) + 1;
+    if (syncedPage !== safePage) {
+      setCurrentPage(syncedPage);
+      if (!isEditedTab && filter === "all") {
+        try {
+          localStorage.setItem(storageKey, String(syncedPage));
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
 
   const progressPercent = album.max_selections
     ? Math.min(100, Math.round((heartedPhotos.length / album.max_selections) * 100))
@@ -99,7 +239,9 @@ export function ClientGalleryView({
     if (isLocked) {
       pushToast(
         "info",
-        "Danh sách ảnh đã được chốt và khoá. Hãy liên hệ nhiếp ảnh gia nếu bạn cần thay đổi."
+        isExpired && album.is_locked !== 1
+          ? "Album đã hết hạn chọn ảnh. Hãy liên hệ nhiếp ảnh gia nếu bạn cần gia hạn."
+          : "Danh sách ảnh đã được chốt và khoá. Hãy liên hệ nhiếp ảnh gia nếu bạn cần thay đổi."
       );
       return;
     }
@@ -107,7 +249,6 @@ export function ClientGalleryView({
     const prevHearted = photo.is_hearted === 1;
     const nextHearted = !prevHearted;
 
-    // Client-side pre-check for snappy UX
     if (
       nextHearted &&
       album.max_selections !== null &&
@@ -125,7 +266,6 @@ export function ClientGalleryView({
       setTimeout(() => setPoppingId(null), 320);
     }
 
-    // Optimistic update
     setPhotos((prev) =>
       prev.map((p) =>
         p.id === photo.id ? { ...p, is_hearted: nextHearted ? 1 : 0 } : p
@@ -143,7 +283,6 @@ export function ClientGalleryView({
       });
       const data = await res.json();
       if (!res.ok) {
-        // Revert optimistic update
         setPhotos((prev) =>
           prev.map((p) =>
             p.id === photo.id ? { ...p, is_hearted: prevHearted ? 1 : 0 } : p
@@ -200,8 +339,9 @@ export function ClientGalleryView({
     }
   }
 
+  // Lightweight 800px cover without heavy GPU blur-sm so iOS Safari uses minimal RAM
   const coverUrl = album.cover_photo
-    ? getClientPhotoUrl(album.cover_photo, 1600)
+    ? getClientPhotoUrl(album.cover_photo, 800)
     : null;
 
   return (
@@ -213,17 +353,18 @@ export function ClientGalleryView({
             <img
               src={coverUrl}
               alt={album.title}
+              decoding="async"
               referrerPolicy="no-referrer"
               onError={(e) =>
-                handleDriveImageError(e, album.cover_photo!, 1600)
+                handleDriveImageError(e, album.cover_photo!, 800)
               }
-              className="h-full w-full object-cover opacity-30 blur-sm scale-105"
+              className="h-full w-full object-cover object-[50%_20%] opacity-25"
             />
-            <div className="absolute inset-0 bg-gradient-to-b from-black/60 via-[#0b0b0d]/75 to-[#0b0b0d]" />
+            <div className="absolute inset-0 bg-gradient-to-b from-black/65 via-[#0b0b0d]/80 to-[#0b0b0d]" />
           </div>
         )}
 
-        <div className="relative mx-auto max-w-[1440px] px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+        <div className="relative mx-auto max-w-[1440px] px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-white/70">
             <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#e53935] text-white">
               <Camera className="h-3.5 w-3.5" />
@@ -231,11 +372,11 @@ export function ClientGalleryView({
             <span>{studioName}</span>
           </div>
 
-          <h1 className="mt-4 text-3xl sm:text-5xl font-extrabold tracking-tight text-white">
+          <h1 className="mt-3 text-2xl sm:text-5xl font-extrabold tracking-tight text-white">
             {album.title}
           </h1>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/75">
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/75">
             {album.client_name && (
               <span>
                 Dành cho <strong className="text-white">{album.client_name}</strong>
@@ -243,8 +384,14 @@ export function ClientGalleryView({
             )}
             <span className="inline-flex items-center gap-1.5">
               <Images className="h-4 w-4 text-white/60" />
-              {photos.length} ảnh
+              {originalPhotos.length} ảnh gốc
             </span>
+            {hasEditedPhotos && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-0.5 text-xs font-semibold text-emerald-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                {editedPhotos.length} ảnh đã chỉnh sửa
+              </span>
+            )}
             {album.max_selections && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-0.5 text-xs font-medium text-white">
                 <Sparkles className="h-3.5 w-3.5 text-amber-400" />
@@ -253,8 +400,17 @@ export function ClientGalleryView({
             )}
           </div>
 
-          {isLocked ? (
-            <div className="mt-5 inline-flex items-center gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-4 py-2.5 text-sm text-emerald-300">
+          {hasEditedPhotos && isEditedTab ? (
+            <div className="mt-4 inline-flex items-center gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-4 py-2.5 text-sm text-emerald-300">
+              <Sparkles className="h-4 w-4 shrink-0" />
+              <span>
+                <strong>Bộ ảnh đã chỉnh sửa hoàn thiện đã sẵn sàng!</strong>{" "}
+                Bấm vào ảnh để xem rõ hoặc bấm nút{" "}
+                <strong>↓</strong> để tải ảnh chất lượng cao về máy.
+              </span>
+            </div>
+          ) : isLocked ? (
+            <div className="mt-4 inline-flex items-center gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/15 px-4 py-2.5 text-sm text-emerald-300">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>
                 {isExpired && album.is_locked !== 1 ? (
@@ -267,13 +423,15 @@ export function ClientGalleryView({
                     <strong>
                       Danh sách {heartedPhotos.length} ảnh đã được chốt!
                     </strong>{" "}
-                    Liên hệ nhiếp ảnh gia nếu bạn muốn mở khoá để chọn lại.
+                    {hasEditedPhotos
+                      ? "Nhiếp ảnh gia đã trả ảnh hoàn thiện — chuyển sang mục Ảnh đã chỉnh để tải về."
+                      : "Liên hệ nhiếp ảnh gia nếu bạn muốn mở khoá để chọn lại."}
                   </>
                 )}
               </span>
             </div>
           ) : (
-            <p className="mt-4 max-w-2xl text-xs sm:text-sm text-white/60">
+            <p className="mt-3 max-w-2xl text-xs sm:text-sm text-white/60">
               Bấm vào biểu tượng trái tim ♥ trên những tấm ảnh bạn ưng ý nhất, sau
               đó bấm <strong>Chốt danh sách</strong> để gửi cho nhiếp ảnh gia.
             </p>
@@ -281,52 +439,87 @@ export function ClientGalleryView({
         </div>
       </section>
 
-      {/* Sticky Proofing Control Bar */}
-      <div className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0b0d]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-          {/* Left: Filter Pills */}
-          <div className="inline-flex items-center gap-1 rounded-full bg-[#18181d] p-1">
-            <button
-              type="button"
-              onClick={() => setFilter("all")}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                filter === "all"
-                  ? "bg-[#2a2a33] text-white"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              Tất cả ({photos.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter("hearted")}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                filter === "hearted"
-                  ? "bg-[#e53935] text-white"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              <Heart
-                className={`h-3.5 w-3.5 ${
-                  filter === "hearted"
-                    ? "fill-white"
-                    : heartedPhotos.length > 0
-                      ? "fill-red-500 text-red-500"
-                      : ""
-                }`}
-              />
-              <span>Đã thả tim ({heartedPhotos.length})</span>
-            </button>
+      {/* Sticky Proofing Control Bar (solid dark bg instead of heavy GPU backdrop-blur on mobile) */}
+      <div
+        ref={galleryTopRef}
+        className="sticky top-0 z-30 border-b border-white/10 bg-[#0b0b0d]/95"
+      >
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-6 lg:px-8">
+          {/* Left: Category Switcher (if edited photos exist) + Original Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2">
+            {hasEditedPhotos && (
+              <div className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#141418] p-1">
+                <button
+                  type="button"
+                  onClick={() => handleTabChange("edited")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                    isEditedTab
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "text-emerald-300/80 hover:text-white"
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Ảnh đã chỉnh ({editedPhotos.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange("original")}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    !isEditedTab
+                      ? "bg-[#2a2a33] text-white"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Ảnh gốc ({originalPhotos.length})
+                </button>
+              </div>
+            )}
+
+            {!isEditedTab && (
+              <div className="inline-flex items-center gap-1 rounded-full bg-[#18181d] p-1">
+                <button
+                  type="button"
+                  onClick={() => handleFilterChange("all")}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    filter === "all"
+                      ? "bg-[#2a2a33] text-white"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  Tất cả ({originalPhotos.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleFilterChange("hearted")}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    filter === "hearted"
+                      ? "bg-[#e53935] text-white"
+                      : "text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  <Heart
+                    className={`h-3.5 w-3.5 ${
+                      filter === "hearted"
+                        ? "fill-white"
+                        : heartedPhotos.length > 0
+                          ? "fill-red-500 text-red-500"
+                          : ""
+                    }`}
+                  />
+                  <span>Đã thả tim ({heartedPhotos.length})</span>
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Right: Progress + Confirm Button */}
-          <div className="flex items-center gap-3 sm:gap-4 ml-auto">
-            <div className="flex flex-col items-end">
-              <div className="flex items-center gap-1.5 text-xs font-semibold">
-                <Heart className="h-3.5 w-3.5 fill-[#e53935] text-[#e53935]" />
-                <span>
-                  {album.max_selections ? (
-                    <>
+          {/* Right: Progress + Confirm Button (only on original tab) */}
+          {!isEditedTab ? (
+            <div className="flex items-center gap-3 ml-auto">
+              {album.max_selections && (
+                <div className="flex flex-col items-end">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold">
+                    <Heart className="h-3.5 w-3.5 fill-[#e53935] text-[#e53935]" />
+                    <span>
                       <span
                         className={
                           reachedLimit ? "text-emerald-400" : "text-white"
@@ -336,49 +529,61 @@ export function ClientGalleryView({
                       </span>
                       <span className="text-zinc-400">
                         {" "}
-                        / {album.max_selections} ảnh
+                        / {album.max_selections}
                       </span>
-                    </>
-                  ) : (
-                    <span>{heartedPhotos.length} ảnh đã chọn</span>
-                  )}
-                </span>
-              </div>
+                    </span>
+                  </div>
 
-              {album.max_selections && (
-                <div className="mt-1 h-1.5 w-28 sm:w-36 overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      reachedLimit ? "bg-emerald-500" : "bg-[#e53935]"
-                    }`}
-                    style={{ width: `${progressPercent}%` }}
-                  />
+                  <div className="mt-1 h-1.5 w-24 sm:w-32 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        reachedLimit ? "bg-emerald-500" : "bg-[#e53935]"
+                      }`}
+                      style={{ width: `${progressPercent}%` }}
+                    />
+                  </div>
                 </div>
               )}
-            </div>
 
-            {isLocked ? (
-              <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-500/35 px-4 text-xs font-semibold text-emerald-300">
-                <Lock className="h-3.5 w-3.5" />
-                <span>Đã chốt</span>
+              {isLocked ? (
+                <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-emerald-500/20 border border-emerald-500/35 px-3.5 text-xs font-semibold text-emerald-300">
+                  <Lock className="h-3.5 w-3.5" />
+                  <span>Đã chốt</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={heartedPhotos.length === 0}
+                  onClick={() => setConfirmOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#e53935] px-4 text-xs font-bold text-white shadow-lg shadow-red-600/25 transition-all hover:bg-[#ef4444] disabled:opacity-40 disabled:shadow-none cursor-pointer"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>Chốt danh sách</span>
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="ml-auto flex items-center gap-2 text-xs text-emerald-300">
+              <Download className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                Bấm nút tải ↓ trên từng ảnh để lưu ảnh chất lượng cao
               </span>
-            ) : (
-              <button
-                type="button"
-                disabled={heartedPhotos.length === 0}
-                onClick={() => setConfirmOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#e53935] px-4 sm:px-5 text-xs font-bold text-white shadow-lg shadow-red-600/25 transition-all hover:bg-[#ef4444] disabled:opacity-40 disabled:shadow-none cursor-pointer"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>Chốt danh sách</span>
-              </button>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Main Gallery Grid */}
-      <main className="mx-auto max-w-[1440px] px-3 py-6 sm:px-6 lg:px-8">
+      {/* Main Gallery Grid (36 photos/page, iOS-safe Flexbox Masonry) */}
+      <main className="mx-auto max-w-[1440px] px-2.5 py-4 sm:px-6 sm:py-6 lg:px-8 space-y-4">
+        <PaginationBar
+          currentPage={safePage}
+          totalPages={totalPages}
+          totalItems={visiblePhotos.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={handlePageChange}
+          compact
+        />
+
         {visiblePhotos.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-[#141418] py-20 text-center">
             <Heart className="h-10 w-10 text-zinc-600 mb-3" />
@@ -387,108 +592,148 @@ export function ClientGalleryView({
             </p>
             <button
               type="button"
-              onClick={() => setFilter("all")}
+              onClick={() => handleFilterChange("all")}
               className="mt-4 rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20 cursor-pointer"
             >
-              Xem tất cả {photos.length} ảnh
+              Xem tất cả {originalPhotos.length} ảnh
             </button>
           </div>
         ) : (
-          <div className="columns-2 gap-3 sm:columns-3 lg:columns-4 space-y-3">
-            {visiblePhotos.map((photo, index) => {
-              const isHearted = photo.is_hearted === 1;
+          <MasonryGrid
+            items={pagedPhotos}
+            getKey={(p) => p.id}
+            renderItem={(photo, pageIdx) => {
+              const isHearted = !isEditedTab && photo.is_hearted === 1;
+              const globalIndex = (safePage - 1) * PAGE_SIZE + pageIdx;
+              const showDownload = isEditedTab || album.allow_download !== 0;
               return (
                 <div
-                  key={photo.id}
-                  className={`group relative break-inside-avoid overflow-hidden rounded-xl border bg-[#141418] transition-all duration-200 ${
+                  className={`group relative overflow-hidden rounded-xl border bg-[#141418] transition-colors ${
                     isHearted
-                      ? "border-[#e53935] ring-2 ring-[#e53935]/80 shadow-lg shadow-red-900/20"
-                      : "border-white/10 hover:border-white/25"
+                      ? "border-[#e53935] ring-2 ring-[#e53935]/85"
+                      : isEditedTab
+                        ? "border-emerald-500/25 hover:border-emerald-400/50"
+                        : "border-white/10 hover:border-white/25"
                   }`}
                 >
                   <div
                     className="relative w-full cursor-pointer overflow-hidden bg-[#1b1b21]"
-                    onClick={() => setLightboxIndex(index)}
+                    onClick={() => setLightboxIndex(globalIndex)}
                   >
                     <img
-                      src={getClientPhotoUrl(photo, 720)}
+                      src={getClientPhotoUrl(photo, 480)}
                       alt={photo.filename}
                       loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
-                      onError={(e) => handleDriveImageError(e, photo, 720)}
-                      className="block w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                      onError={(e) => handleDriveImageError(e, photo, 480)}
+                      className="block w-full h-auto object-cover"
                     />
 
-                    {/* Subtle dark gradient at bottom for filename legibility */}
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
 
-                    {/* Big Tappable Heart Button */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleHeart(photo);
-                      }}
-                      disabled={isLocked}
-                      className={`absolute right-2.5 top-2.5 flex h-10 w-10 items-center justify-center rounded-full backdrop-blur-md transition-all ${
-                        isHearted
-                          ? "bg-[#e53935] text-white shadow-lg shadow-red-600/40 scale-100"
-                          : "bg-black/55 text-white/90 hover:bg-black/80 hover:scale-105"
-                      } ${isLocked ? "cursor-default" : "cursor-pointer"} ${
-                        poppingId === photo.id ? "animate-heart-pop" : ""
-                      }`}
-                      aria-label={isHearted ? "Bỏ tim ảnh" : "Thả tim chọn ảnh"}
-                    >
-                      <Heart
-                        className={`h-5 w-5 ${
-                          isHearted ? "fill-white text-white" : ""
+                    {/* Big Tappable Heart Button (only on original proofing tab, no GPU backdrop-blur to prevent iOS OOM!) */}
+                    {!isEditedTab && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleHeart(photo);
+                        }}
+                        disabled={isLocked}
+                        className={`absolute right-2 top-2 flex h-10 w-10 items-center justify-center rounded-full transition-transform ${
+                          isHearted
+                            ? "bg-[#e53935] text-white shadow-md"
+                            : "bg-black/65 text-white/95 hover:bg-black/85"
+                        } ${isLocked ? "cursor-default" : "cursor-pointer"} ${
+                          poppingId === photo.id ? "animate-heart-pop" : ""
                         }`}
-                      />
-                    </button>
+                        aria-label={isHearted ? "Bỏ tim ảnh" : "Thả tim chọn ảnh"}
+                      >
+                        <Heart
+                          className={`h-5 w-5 ${
+                            isHearted ? "fill-white text-white" : ""
+                          }`}
+                        />
+                      </button>
+                    )}
 
-                    {/* Filename Overlay */}
-                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 px-3 py-2">
+                    {/* Filename Overlay + Download Button */}
+                    <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 px-2.5 py-2">
                       <span className="truncate text-[11px] font-medium text-white/90 drop-shadow">
                         {photo.filename}
                       </span>
-                      {isHearted && (
-                        <span className="shrink-0 rounded-full bg-[#e53935] px-2 py-0.5 text-[10px] font-bold text-white">
-                          Đã chọn
-                        </span>
-                      )}
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {isHearted && (
+                          <span className="rounded-full bg-[#e53935] px-2 py-0.5 text-[10px] font-bold text-white">
+                            Đã chọn
+                          </span>
+                        )}
+                        {showDownload && (
+                          <a
+                            href={getClientPhotoDownloadUrl(photo)}
+                            target="_blank"
+                            rel="noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className={`flex h-8 w-8 items-center justify-center rounded-full shadow-md transition-transform hover:scale-105 ${
+                              isEditedTab
+                                ? "bg-emerald-500 text-white hover:bg-emerald-400"
+                                : "bg-white/90 text-zinc-900 hover:bg-white"
+                            }`}
+                            title={
+                              isEditedTab
+                                ? `Tải ảnh đã chỉnh ${photo.filename}`
+                                : `Tải ảnh gốc ${photo.filename}`
+                            }
+                            aria-label={`Tải ảnh ${photo.filename}`}
+                          >
+                            <Download className="h-4 w-4" />
+                          </a>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
               );
-            })}
-          </div>
+            }}
+          />
         )}
+
+        <PaginationBar
+          currentPage={safePage}
+          totalPages={totalPages}
+          totalItems={visiblePhotos.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={handlePageChange}
+        />
       </main>
 
-      {/* Fullscreen Lightbox */}
+      {/* Fullscreen Lightbox (navigates across all visiblePhotos seamlessly) */}
       {lightboxIndex !== null && (
         <PhotoLightbox
           photos={visiblePhotos}
           currentIndex={lightboxIndex}
           onClose={() => setLightboxIndex(null)}
-          onNavigate={setLightboxIndex}
+          onNavigate={handleLightboxNavigate}
           onToggleHeart={handleToggleHeart}
           isLocked={isLocked}
-          heartedCount={heartedPhotos.length}
+          hideHeart={isEditedTab}
+          allowDownload={isEditedTab || album.allow_download !== 0}
+          heartedCount={isEditedTab ? undefined : heartedPhotos.length}
           maxSelections={album.max_selections}
         />
       )}
 
-      {/* Confirm & Lock Modal */}
+      {/* Confirm & Lock Modal (lightweight thumbnails capped at 40 previews for iOS stability) */}
       {confirmOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && !locking) setConfirmOpen(false);
           }}
         >
           <div className="w-full max-w-xl rounded-2xl border border-white/15 bg-[#141418] shadow-2xl overflow-hidden">
-            <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
+            <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
               <div>
                 <h2 className="text-lg font-bold text-white">
                   Xác nhận chốt danh sách ảnh
@@ -509,19 +754,20 @@ export function ClientGalleryView({
               </button>
             </div>
 
-            <div className="p-6">
-              {/* Thumbnail preview of selected photos */}
+            <div className="p-5">
               <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-60 overflow-y-auto pr-1">
-                {heartedPhotos.map((p) => (
+                {heartedPhotos.slice(0, 40).map((p) => (
                   <div
                     key={p.id}
                     className="relative aspect-square overflow-hidden rounded-lg border border-white/10 bg-black/40"
                   >
                     <img
-                      src={getClientPhotoUrl(p, 300)}
+                      src={getClientPhotoUrl(p, 200)}
                       alt={p.filename}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
-                      onError={(e) => handleDriveImageError(e, p, 300)}
+                      onError={(e) => handleDriveImageError(e, p, 200)}
                       className="h-full w-full object-cover"
                     />
                     <span className="absolute inset-x-0 bottom-0 truncate bg-black/70 px-1 py-0.5 text-[9px] text-white/90">
@@ -530,6 +776,12 @@ export function ClientGalleryView({
                   </div>
                 ))}
               </div>
+
+              {heartedPhotos.length > 40 && (
+                <p className="mt-2 text-center text-xs text-zinc-400">
+                  ... và {heartedPhotos.length - 40} ảnh đã chọn khác
+                </p>
+              )}
 
               <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200 leading-relaxed">
                 Sau khi bấm <strong>Xác nhận chốt</strong>, danh sách sẽ được

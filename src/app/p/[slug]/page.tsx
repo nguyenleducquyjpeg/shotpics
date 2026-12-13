@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import {
+  DEFAULT_STUDIO_NAME,
   getAlbumPhotos,
   getAlbumWithStatsBySlug,
   getSetting,
@@ -19,7 +20,7 @@ export async function generateMetadata({
     getAlbumWithStatsBySlug(slug),
     getSetting("studio_name"),
   ]);
-  const studio = studioRaw || "Quy Studio";
+  const studio = studioRaw || DEFAULT_STUDIO_NAME;
   if (!album || album.is_public_portfolio !== 1) {
     return { title: `Portfolio — ${studio}` };
   }
@@ -40,13 +41,20 @@ export default async function PublicPortfolioAlbumPage({
     notFound();
   }
 
-  const [photos, studioRaw] = await Promise.all([
+  const [allPhotos, studioRaw] = await Promise.all([
     getAlbumPhotos(album.id),
     getSetting("studio_name"),
   ]);
 
+  // Showcase retouched photos on Portfolio if available, otherwise original photos
+  const editedPhotos = allPhotos.filter((p) => p.category === "edited");
+  const displaySource =
+    editedPhotos.length > 0
+      ? editedPhotos
+      : allPhotos.filter((p) => p.category !== "edited");
+
   // Strip private client selection flags before serializing to public Portfolio
-  const publicPhotos = photos.map((p) => ({
+  const publicPhotos = displaySource.map((p) => ({
     ...p,
     is_hearted: 0,
     hearted_at: null,
@@ -55,7 +63,7 @@ export default async function PublicPortfolioAlbumPage({
 
   return (
     <PortfolioAlbumView
-      studioName={studioRaw || "Quy Studio"}
+      studioName={studioRaw || DEFAULT_STUDIO_NAME}
       albumTitle={album.title}
       photos={publicPhotos}
     />

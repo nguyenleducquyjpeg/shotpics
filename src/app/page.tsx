@@ -14,17 +14,26 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import {
+  DEFAULT_STUDIO_NAME,
   getPublicStudioProfile,
   isAdminAuthenticated,
+  isDatabaseConfigured,
   listPublicPortfolioAlbums,
   listPublicPortfolioShowcasePhotos,
 } from "@/lib/db";
 import { getClientPhotoUrl } from "@/lib/client-utils";
+import { SetupGuideScreen } from "@/components/SetupGuideScreen";
 import { LayoutDashboard } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
+  if (!isDatabaseConfigured()) {
+    return {
+      title: `${DEFAULT_STUDIO_NAME} — Thiết lập ban đầu`,
+      description: "Hoàn tất kết nối Database Turso để bắt đầu sử dụng.",
+    };
+  }
   const profile = await getPublicStudioProfile();
   return {
     title: `${profile.studio_name} — Portfolio`,
@@ -97,6 +106,10 @@ const WORKFLOW_STEPS = [
 ];
 
 export default async function PortfolioHomePage() {
+  if (!isDatabaseConfigured()) {
+    return <SetupGuideScreen />;
+  }
+
   const [profile, albums, showcasePhotos, isOwner] = await Promise.all([
     getPublicStudioProfile(),
     listPublicPortfolioAlbums(),
@@ -309,8 +322,19 @@ export default async function PortfolioHomePage() {
                 Bộ sưu tập đang được cập nhật
               </h3>
               <p className="mt-1.5 max-w-md mx-auto text-sm text-zinc-400">
-                Các bộ ảnh nổi bật của studio sẽ sớm được đăng tải tại đây.
+                {isOwner
+                  ? "Bạn chưa bật hiển thị album nào lên Portfolio. Vào trang quản lý để tạo album đầu tiên và bật \"Đưa lên Portfolio\" nhé."
+                  : "Các bộ ảnh nổi bật của studio sẽ sớm được đăng tải tại đây."}
               </p>
+              {isOwner && (
+                <Link
+                  href="/dashboard"
+                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#e53935] px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-red-600/25 hover:bg-[#ef4444] transition-colors"
+                >
+                  <LayoutDashboard className="h-4 w-4" />
+                  <span>Vào Quản lý Album</span>
+                </Link>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">

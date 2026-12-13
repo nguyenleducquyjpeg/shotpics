@@ -1,6 +1,8 @@
 {
   "name": "shotpics",
   "version": "1.0.0",
+  "description": "Open-source self-hosted photography proofing & portfolio web app powered by Next.js, Google Drive, and Turso SQLite.",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  DEFAULT_STUDIO_NAME,
   getPublicAppSettings,
   isAdminAuthenticated,
   setSetting,
@@ -36,10 +37,12 @@ export async function PATCH(request: Request) {
       contact_instagram?: string;
       google_drive_api_key?: string;
       clear_drive_api_key?: boolean;
+      vercel_api_token?: string;
+      clear_vercel_token?: boolean;
     };
 
     if (typeof body.studio_name === "string") {
-      const name = body.studio_name.trim() || "Quy Studio";
+      const name = body.studio_name.trim() || DEFAULT_STUDIO_NAME;
       await setSetting("studio_name", name.slice(0, 60));
     }
     if (typeof body.studio_tagline === "string") {
@@ -97,6 +100,18 @@ export async function PATCH(request: Request) {
       await setSetting(
         "google_drive_api_key",
         body.google_drive_api_key.trim().slice(0, 200)
+      );
+    }
+
+    if (body.clear_vercel_token) {
+      await setSetting("vercel_api_token", "");
+    } else if (
+      typeof body.vercel_api_token === "string" &&
+      body.vercel_api_token.trim().length > 0
+    ) {
+      await setSetting(
+        "vercel_api_token",
+        body.vercel_api_token.trim().slice(0, 200)
       );
     }
 

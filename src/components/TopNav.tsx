@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 
 export function TopNav({
-  studioName = "Quy Studio",
+  studioName = "My Photo Studio",
   albumCount,
   lockedCount,
 }: {

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  DEFAULT_STUDIO_NAME,
   getAlbumPhotos,
   getAlbumWithStatsBySlug,
   getSetting,
@@ -24,7 +25,7 @@ export async function GET(
   ]);
 
   return NextResponse.json({
-    studio_name: studioName || "Quy Studio",
+    studio_name: studioName || DEFAULT_STUDIO_NAME,
     album: {
       id: album.id,
       slug: album.slug,
@@ -35,7 +36,10 @@ export async function GET(
       locked_at: album.locked_at,
       locked_by: album.locked_by,
       expires_at: album.expires_at,
+      allow_download: album.allow_download,
+      workflow_status: album.workflow_status,
       photo_count: album.photo_count,
+      edited_count: album.edited_count,
       hearted_count: album.hearted_count,
       cover_photo: album.cover_photo,
     },

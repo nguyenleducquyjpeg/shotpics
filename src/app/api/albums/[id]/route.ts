@@ -57,7 +57,10 @@ export async function PATCH(
       is_locked?: boolean;
       cover_photo_id?: string | null;
       expires_at?: string | null;
+      shoot_date?: string | null;
       is_public_portfolio?: boolean;
+      allow_download?: boolean;
+      workflow_status?: "selecting" | "retouching" | "delivered";
     };
 
     const now = new Date().toISOString();
@@ -119,12 +122,33 @@ export async function PATCH(
           : null
         : existing.expires_at;
 
+    const nextShootDate =
+      body.shoot_date !== undefined
+        ? body.shoot_date
+          ? String(body.shoot_date).trim()
+          : null
+        : existing.shoot_date;
+
     const nextPublicPortfolio =
       typeof body.is_public_portfolio === "boolean"
         ? body.is_public_portfolio
           ? 1
           : 0
         : existing.is_public_portfolio;
+
+    const nextAllowDownload =
+      typeof body.allow_download === "boolean"
+        ? body.allow_download
+          ? 1
+          : 0
+        : existing.allow_download;
+
+    const nextWorkflowStatus =
+      body.workflow_status === "selecting" ||
+      body.workflow_status === "retouching" ||
+      body.workflow_status === "delivered"
+        ? body.workflow_status
+        : existing.workflow_status;
 
     const updated = await updateAlbumRecord(id, {
       title: nextTitle,
@@ -135,7 +159,10 @@ export async function PATCH(
       locked_by: nextLockedBy,
       cover_photo_id: nextCover,
       expires_at: nextExpires,
+      shoot_date: nextShootDate,
       is_public_portfolio: nextPublicPortfolio,
+      allow_download: nextAllowDownload,
+      workflow_status: nextWorkflowStatus,
     });
 
     return NextResponse.json({ album: updated });

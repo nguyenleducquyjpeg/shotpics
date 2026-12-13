@@ -7,6 +7,9 @@ import {
   getClientPhotoUrl,
   handleDriveImageError,
 } from "@/lib/client-utils";
+import { PaginationBar } from "./PaginationBar";
+
+const COVER_PAGE_SIZE = 32;
 
 interface CoverPickerModalProps {
   album: AlbumWithStats | null;
@@ -22,12 +25,14 @@ export function CoverPickerModal({
   onUpdated,
 }: CoverPickerModalProps) {
   const [photos, setPhotos] = useState<Photo[]>(initialPhotos || []);
+  const [page, setPage] = useState(1);
   const [loadingPhotos, setLoadingPhotos] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!album) return;
+    setPage(1);
     if (initialPhotos && initialPhotos.length > 0) {
       setPhotos(initialPhotos);
       return;
@@ -127,8 +132,19 @@ export function CoverPickerModal({
               Album này chưa có ảnh nào.
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-              {photos.map((photo) => {
+            <div className="space-y-4">
+              <PaginationBar
+                currentPage={page}
+                totalPages={Math.max(1, Math.ceil(photos.length / COVER_PAGE_SIZE))}
+                totalItems={photos.length}
+                pageSize={COVER_PAGE_SIZE}
+                onPageChange={setPage}
+                compact
+              />
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                {photos
+                  .slice((page - 1) * COVER_PAGE_SIZE, page * COVER_PAGE_SIZE)
+                  .map((photo) => {
                 const isSelected = currentCoverId === photo.id;
                 const isSaving = savingId === photo.id;
                 return (
@@ -146,11 +162,12 @@ export function CoverPickerModal({
                   >
                     <div className="relative aspect-[4/3] w-full overflow-hidden">
                       <img
-                        src={getClientPhotoUrl(photo, 480)}
+                        src={getClientPhotoUrl(photo, 360)}
                         alt={photo.filename}
                         loading="lazy"
+                        decoding="async"
                         referrerPolicy="no-referrer"
-                        onError={(e) => handleDriveImageError(e, photo, 480)}
+                        onError={(e) => handleDriveImageError(e, photo, 360)}
                         className="h-full w-full object-cover object-[50%_20%] transition-transform duration-300 group-hover:scale-105"
                       />
                       {isSelected && (
@@ -174,6 +191,7 @@ export function CoverPickerModal({
                   </button>
                 );
               })}
+              </div>
             </div>
           )}
         </div>

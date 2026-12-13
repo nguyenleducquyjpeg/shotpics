@@ -10,6 +10,7 @@ import {
   FolderOpen,
 } from "lucide-react";
 import type { AlbumWithStats } from "@/lib/types";
+import { parseShootDateFromTitle } from "@/lib/client-utils";
 
 interface CreateAlbumModalProps {
   open: boolean;
@@ -26,8 +27,11 @@ export function CreateAlbumModal({
   const [clientName, setClientName] = useState("");
   const [driveUrl, setDriveUrl] = useState("");
   const [maxSelections, setMaxSelections] = useState("");
+  const [shootDate, setShootDate] = useState("");
+  const [shootDateTouched, setShootDateTouched] = useState(false);
   const [expiresAt, setExpiresAt] = useState("");
   const [isPublicPortfolio, setIsPublicPortfolio] = useState(false);
+  const [allowDownload, setAllowDownload] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -47,8 +51,10 @@ export function CreateAlbumModal({
           client_name: clientName,
           drive_folder_url: driveUrl,
           max_selections: maxSelections.trim() ? Number(maxSelections) : null,
+          shoot_date: shootDate || null,
           expires_at: expiresAt || null,
           is_public_portfolio: isPublicPortfolio,
+          allow_download: allowDownload,
         }),
       });
       const data = await res.json();
@@ -62,8 +68,11 @@ export function CreateAlbumModal({
       setClientName("");
       setDriveUrl("");
       setMaxSelections("");
+      setShootDate("");
+      setShootDateTouched(false);
       setExpiresAt("");
       setIsPublicPortfolio(false);
+      setAllowDownload(true);
       setLoading(false);
       onCreated(data.album, data.sync?.warning);
       onClose();
@@ -122,7 +131,14 @@ export function CreateAlbumModal({
               type="text"
               required
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                const nextTitle = e.target.value;
+                setTitle(nextTitle);
+                if (!shootDateTouched) {
+                  const parsed = parseShootDateFromTitle(nextTitle);
+                  if (parsed) setShootDate(parsed);
+                }
+              }}
               placeholder="VD: TN 26.09.2026 hoặc Pre IUH 20.11.2026"
               className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
               style={{
@@ -213,23 +229,69 @@ export function CreateAlbumModal({
             </div>
           </div>
 
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold">
-              Ngày hết hạn dự kiến{" "}
-              <span className="font-normal opacity-60">(tuỳ chọn)</span>
-            </label>
-            <input
-              type="date"
-              value={expiresAt}
-              onChange={(e) => setExpiresAt(e.target.value)}
-              className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
-              style={{
-                backgroundColor: "var(--bg-surface-2)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-primary)",
-              }}
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold">
+                Ngày chụp{" "}
+                <span className="font-normal opacity-60">(tự điền theo tên)</span>
+              </label>
+              <input
+                type="date"
+                value={shootDate}
+                onChange={(e) => {
+                  setShootDate(e.target.value);
+                  setShootDateTouched(true);
+                }}
+                className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
+                style={{
+                  backgroundColor: "var(--bg-surface-2)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold">
+                Ngày hết hạn{" "}
+                <span className="font-normal opacity-60">(tuỳ chọn)</span>
+              </label>
+              <input
+                type="date"
+                value={expiresAt}
+                onChange={(e) => setExpiresAt(e.target.value)}
+                className="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none focus:border-red-500/70"
+                style={{
+                  backgroundColor: "var(--bg-surface-2)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-primary)",
+                }}
+              />
+            </div>
           </div>
+
+          <label
+            className="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer select-none"
+            style={{
+              backgroundColor: "var(--bg-surface-2)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={allowDownload}
+              onChange={(e) => setAllowDownload(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#e53935] cursor-pointer"
+            />
+            <div className="text-xs leading-relaxed">
+              <div className="font-semibold">
+                Cho phép khách tải ảnh gốc xuống
+              </div>
+              <div style={{ color: "var(--text-muted)" }}>
+                Hiện nút tải ảnh trực tiếp từ Google Drive trên từng tấm ảnh và trong chế độ xem phóng to.
+              </div>
+            </div>
+          </label>
 
           <label
             className="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer select-none"

@@ -1,5 +1,10 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import {
+  DEFAULT_STUDIO_NAME,
+  getPublicStudioProfile,
+  isDatabaseConfigured,
+} from "@/lib/db";
 import "./globals.css";
 
 const plusJakarta = Plus_Jakarta_Sans({
@@ -14,17 +19,29 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-export const metadata: Metadata = {
-  title: "Quy Studio — Chọn & Duyệt Ảnh Online",
-  description:
-    "Nền tảng gửi album Google Drive cho khách xem, thả tim chọn ảnh và xuất nhanh danh sách file cho Lightroom / Capture One.",
-  referrer: "no-referrer",
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: "black-translucent",
-    title: "Quy Studio",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let studioName = DEFAULT_STUDIO_NAME;
+  if (isDatabaseConfigured()) {
+    try {
+      const profile = await getPublicStudioProfile();
+      studioName = profile.studio_name || DEFAULT_STUDIO_NAME;
+    } catch {
+      // Fallback safely during static generation or first-time setup
+    }
+  }
+
+  return {
+    title: `${studioName} — Chọn & Duyệt Ảnh Online`,
+    description:
+      "Nền tảng gửi album Google Drive cho khách xem, thả tim chọn ảnh và xuất nhanh danh sách file cho Photoshop / Lightroom / Capture One.",
+    referrer: "no-referrer",
+    appleWebApp: {
+      capable: true,
+      statusBarStyle: "black-translucent",
+      title: studioName,
+    },
+  };
+}
 
 export default function RootLayout({
   children,

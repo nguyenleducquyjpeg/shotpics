@@ -30,16 +30,32 @@ import {
   Filter,
   CheckCircle2,
   ChevronDown,
+  FolderOutput,
+  Sparkles,
+  Plus,
+  Wand2,
+  Calendar,
 } from "lucide-react";
-import type { AlbumWithStats, ExportFormat, Photo } from "@/lib/types";
+import type {
+  AlbumWithStats,
+  ExportFormat,
+  Photo,
+  WorkflowStatus,
+} from "@/lib/types";
 import {
+  buildWindowsFilterBat,
   formatSelectedFilenames,
+  getAlbumEffectiveShootDate,
   getClientPhotoUrl,
   handleDriveImageError,
 } from "@/lib/client-utils";
 import { PhotoLightbox } from "./PhotoLightbox";
 import { CoverPickerModal } from "./CoverPickerModal";
+import { MasonryGrid } from "./MasonryGrid";
+import { PaginationBar } from "./PaginationBar";
 import { ToastContainer, type ToastItem } from "./Toast";
+
+const ADMIN_PAGE_SIZE = 48;
 
 type PhotoFilter = "all" | "hearted" | "unhearted";
 type PhotoSort = "name_asc" | "name_desc" | "hearted_first";
@@ -70,8 +86,10 @@ export function AdminAlbumDetailClient({
   const [album, setAlbum] = useState<AlbumWithStats>(initialAlbum);
   const [photos, setPhotos] = useState<Photo[]>(initialPhotos);
   const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [activeTab, setActiveTab] = useState<"original" | "edited">("original");
   const [filter, setFilter] = useState<PhotoFilter>("all");
   const [sortBy, setSortBy] = useState<PhotoSort>("name_asc");
+  const [currentPage, setCurrentPage] = useState(1);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -83,6 +101,15 @@ export function AdminAlbumDetailClient({
   const [syncing, setSyncing] = useState(false);
   const [togglingLock, setTogglingLock] = useState(false);
   const [togglingPortfolio, setTogglingPortfolio] = useState(false);
+  const [togglingDownload, setTogglingDownload] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [editedModalOpen, setEditedModalOpen] = useState(false);
+  const [editedFolderInput, setEditedFolderInput] = useState(
+    initialAlbum.edited_folder_url || ""
+  );
+  const [editedMarkDelivered, setEditedMarkDelivered] = useState(true);
+  const [syncingEdited, setSyncingEdited] = useState(false);
+  const [editedError, setEditedError] = useState("");
   const [coverPickerOpen, setCoverPickerOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editTitle, setEditTitle] = useState(initialAlbum.title);
@@ -94,6 +121,9 @@ export function AdminAlbumDetailClient({
   );
   const [editExpiresAt, setEditExpiresAt] = useState(
     initialAlbum.expires_at ? initialAlbum.expires_at.slice(0, 10) : ""
+  );
+  const [editShootDate, setEditShootDate] = useState(
+    getAlbumEffectiveShootDate(initialAlbum)
   );
   const [savingEdit, setSavingEdit] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -153,16 +183,29 @@ export function AdminAlbumDetailClient({
     }, 4500);
   }
 
-  const heartedPhotos = useMemo(
-    () => photos.filter((p) => p.is_hearted === 1),
+  const originalPhotos = useMemo(
+    () => photos.filter((p) => p.category !== "edited"),
     [photos]
   );
 
+  const editedPhotos = useMemo(
+    () => photos.filter((p) => p.category === "edited"),
+    [photos]
+  );
+
+  const heartedPhotos = useMemo(
+    () => originalPhotos.filter((p) => p.is_hearted === 1),
+    [originalPhotos]
+  );
+
   const visiblePhotos = useMemo(() => {
+    const sourceList = activeTab === "edited" ? editedPhotos : originalPhotos;
     const q = searchQuery.trim().toLowerCase();
-    const list = photos.filter((p) => {
-      if (filter === "hearted" && p.is_hearted !== 1) return false;
-      if (filter === "unhearted" && p.is_hearted === 1) return false;
+    const list = sourceList.filter((p) => {
+      if (activeTab === "original") {
+        if (filter === "hearted" && p.is_hearted !== 1) return false;
+        if (filter === "unhearted" && p.is_hearted === 1) return false;
+      }
       if (q && !p.filename.toLowerCase().includes(q)) return false;
       return true;
     });
@@ -174,7 +217,7 @@ export function AdminAlbumDetailClient({
           sensitivity: "base",
         });
       }
-      if (sortBy === "hearted_first") {
+      if (sortBy === "hearted_first" && activeTab === "original") {
         if (b.is_hearted !== a.is_hearted) return b.is_hearted - a.is_hearted;
       }
       return a.filename.localeCompare(b.filename, undefined, {
@@ -182,7 +225,22 @@ export function AdminAlbumDetailClient({
         sensitivity: "base",
       });
     });
-  }, [photos, filter, searchQuery, sortBy]);
+  }, [activeTab, originalPhotos, editedPhotos, filter, searchQuery, sortBy]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(visiblePhotos.length / ADMIN_PAGE_SIZE)
+  );
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const pagedPhotos = useMemo(() => {
+    const start = (safePage - 1) * ADMIN_PAGE_SIZE;
+    return visiblePhotos.slice(start, start + ADMIN_PAGE_SIZE);
+  }, [visiblePhotos, safePage]);
+
+  function handleAdminPageChange(nextPage: number) {
+    setCurrentPage(Math.min(Math.max(1, nextPage), totalPages));
+    window.scrollTo({ top: 220, behavior: "smooth" });
+  }
 
   const exportText = useMemo(
     () =>
@@ -247,6 +305,32 @@ export function AdminAlbumDetailClient({
     pushToast("success", "Đã tải file danh sách ảnh đã chọn (.txt).");
   }
 
+  function handleDownloadBat() {
+    if (heartedPhotos.length === 0) {
+      pushToast("info", "Chưa có ảnh nào được thả tim để tách file.");
+      return;
+    }
+    const batContent = buildWindowsFilterBat(
+      album.title,
+      heartedPhotos.map((p) => p.filename),
+      studioName
+    );
+    const blob = new Blob([batContent], { type: "application/bat;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tach-anh-${album.slug}-${heartedPhotos.length}.bat`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setShowExportMenu(false);
+    pushToast(
+      "success",
+      `Đã tải tool tách ${heartedPhotos.length} ảnh (.bat)! Bỏ file này vào thư mục ảnh rồi nhấp đúp là tự copy cả JPG & Raw vào thư mục Da_Chon.`
+    );
+  }
+
   async function handleSyncDrive() {
     if (album.source === "demo") {
       pushToast("info", "Album mẫu không đồng bộ Google Drive.");
@@ -303,6 +387,129 @@ export function AdminAlbumDetailClient({
       );
     } finally {
       setTogglingLock(false);
+    }
+  }
+
+  async function handleUpdateWorkflowStatus(nextStatus: WorkflowStatus) {
+    if (album.workflow_status === nextStatus) return;
+    setUpdatingStatus(true);
+    try {
+      const res = await fetch(`/api/albums/${album.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workflow_status: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setAlbum(data.album);
+      const label =
+        nextStatus === "selecting"
+          ? "Chờ khách chọn"
+          : nextStatus === "retouching"
+            ? "Cần retouch"
+            : "Đã trả ảnh";
+      pushToast("success", `Đã chuyển trạng thái đơn sang "${label}".`);
+    } catch (err) {
+      pushToast(
+        "error",
+        err instanceof Error ? err.message : "Không thể đổi trạng thái."
+      );
+    } finally {
+      setUpdatingStatus(false);
+    }
+  }
+
+  async function handleSyncEditedFolder(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    setEditedError("");
+    setSyncingEdited(true);
+    try {
+      const res = await fetch(`/api/albums/${album.id}/edited`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          edited_folder_url: editedFolderInput || album.edited_folder_url,
+          mark_delivered: editedMarkDelivered,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setEditedError(data.error || "Không thể đồng bộ thư mục Ảnh đã chỉnh.");
+        pushToast("error", data.error || "Đồng bộ ảnh đã chỉnh thất bại.");
+        return;
+      }
+      setAlbum(data.album);
+      setPhotos(data.photos);
+      setEditedFolderInput(data.album.edited_folder_url || "");
+      setEditedModalOpen(false);
+      setActiveTab("edited");
+      setCurrentPage(1);
+      pushToast(
+        "success",
+        `Đã đồng bộ ${data.sync.total} ảnh đã chỉnh! Khách mở lại link cũ sẽ thấy ngay tab "Ảnh đã chỉnh".`
+      );
+      if (data.sync.warning) pushToast("info", data.sync.warning);
+    } catch {
+      setEditedError("Lỗi kết nối khi đồng bộ Google Drive.");
+    } finally {
+      setSyncingEdited(false);
+    }
+  }
+
+  async function handleRemoveEditedFolder() {
+    if (
+      !window.confirm(
+        "Gỡ thư mục Ảnh đã chỉnh khỏi album này? (Ảnh trên Google Drive không bị xoá.)"
+      )
+    ) {
+      return;
+    }
+    setSyncingEdited(true);
+    try {
+      const res = await fetch(`/api/albums/${album.id}/edited`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setAlbum(data.album);
+      setPhotos(data.photos);
+      setEditedFolderInput("");
+      setEditedModalOpen(false);
+      setActiveTab("original");
+      setCurrentPage(1);
+      pushToast("info", "Đã gỡ tab Ảnh đã chỉnh khỏi album.");
+    } catch {
+      pushToast("error", "Không thể gỡ thư mục Ảnh đã chỉnh.");
+    } finally {
+      setSyncingEdited(false);
+    }
+  }
+
+  async function handleToggleDownload() {
+    setTogglingDownload(true);
+    const nextAllow = album.allow_download === 0;
+    try {
+      const res = await fetch(`/api/albums/${album.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ allow_download: nextAllow }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setAlbum(data.album);
+      pushToast(
+        "success",
+        nextAllow
+          ? "Đã bật nút tải ảnh cho khách!"
+          : "Đã tắt nút tải ảnh trên link khách."
+      );
+    } catch (err) {
+      pushToast(
+        "error",
+        err instanceof Error ? err.message : "Thao tác thất bại."
+      );
+    } finally {
+      setTogglingDownload(false);
     }
   }
 
@@ -404,6 +611,7 @@ export function AdminAlbumDetailClient({
             ? Number(editMaxSelections)
             : null,
           expires_at: editExpiresAt || null,
+          shoot_date: editShootDate || null,
         }),
       });
       const data = await res.json();
@@ -569,8 +777,8 @@ export function AdminAlbumDetailClient({
             </div>
           </div>
 
-          {/* Row 1: Metadata + Primary Action Pills */}
-          <div className="mt-3.5 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          {/* Row 1: Metadata + Primary Action Buttons (single crisp row, Gửi album anchored far right) */}
+          <div className="mt-3.5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div
               className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs"
               style={{ color: "var(--text-secondary)" }}
@@ -583,8 +791,17 @@ export function AdminAlbumDetailClient({
                   </strong>
                 </span>
               )}
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5 opacity-75" />
+                <span>
+                  Ngày chụp{" "}
+                  <strong style={{ color: "var(--text-primary)" }}>
+                    {formatShortDate(getAlbumEffectiveShootDate(album))}
+                  </strong>
+                </span>
+              </span>
               {lastUpdatedStr && (
-                <span>Cập nhật gần nhất {lastUpdatedStr}</span>
+                <span>Cập nhật {lastUpdatedStr}</span>
               )}
               {album.source === "google_drive" ? (
                 <a
@@ -619,38 +836,12 @@ export function AdminAlbumDetailClient({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={togglingPortfolio}
-                onClick={handleTogglePortfolio}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors cursor-pointer ${
-                  album.is_public_portfolio === 1
-                    ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25"
-                    : "hover:bg-white/10"
-                }`}
-                style={
-                  album.is_public_portfolio === 1
-                    ? undefined
-                    : {
-                        backgroundColor: "var(--bg-surface-2)",
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-primary)",
-                      }
-                }
-              >
-                <Globe className="h-3.5 w-3.5" />
-                <span>
-                  {album.is_public_portfolio === 1
-                    ? "Trên Portfolio"
-                    : "Đưa lên Portfolio"}
-                </span>
-              </button>
-
+            {/* Primary Action Cluster (always stays neatly aligned in 1 row) */}
+            <div className="flex flex-wrap sm:flex-nowrap shrink-0 items-center gap-2">
               <Link
                 href={`/g/${album.slug}`}
                 target="_blank"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors hover:bg-white/10"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors hover:bg-white/10"
                 style={{
                   backgroundColor: "var(--bg-surface-2)",
                   borderColor: "var(--border-subtle)",
@@ -672,9 +863,10 @@ export function AdminAlbumDetailClient({
                   setEditExpiresAt(
                     album.expires_at ? album.expires_at.slice(0, 10) : ""
                   );
+                  setEditShootDate(getAlbumEffectiveShootDate(album));
                   setEditOpen(true);
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors hover:bg-white/10 cursor-pointer"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium transition-colors hover:bg-white/10 cursor-pointer"
                 style={{
                   backgroundColor: "var(--bg-surface-2)",
                   borderColor: "var(--border-subtle)",
@@ -682,16 +874,122 @@ export function AdminAlbumDetailClient({
                 }}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
-                <span>Tuỳ chỉnh album</span>
+                <span>Tuỳ chỉnh</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleCopyClientLink}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#e53935] px-4 text-xs font-semibold text-white shadow-md shadow-red-600/25 transition-colors hover:bg-[#ef4444] cursor-pointer"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#e53935] px-4 text-xs font-semibold text-white shadow-md shadow-red-600/25 transition-colors hover:bg-[#ef4444] cursor-pointer"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>Gửi album</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Row 2: Workflow Status Switcher (left) + Quick Toggles (right) */}
+          <div
+            className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t pt-3"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="text-[11px] font-medium"
+                style={{ color: "var(--text-muted)" }}
+              >
+                Tiến độ:
+              </span>
+              <div
+                className="inline-flex items-center gap-0.5 rounded-full border p-0.5"
+                style={{
+                  backgroundColor: "var(--bg-surface-2)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                {(
+                  [
+                    ["selecting", "Chờ chọn"],
+                    ["retouching", "Cần retouch"],
+                    ["delivered", "Đã trả ảnh"],
+                  ] as [WorkflowStatus, string][]
+                ).map(([st, label]) => {
+                  const active = album.workflow_status === st;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={updatingStatus}
+                      onClick={() => handleUpdateWorkflowStatus(st)}
+                      className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                        active
+                          ? st === "retouching"
+                            ? "bg-amber-500 text-black"
+                            : st === "delivered"
+                              ? "bg-emerald-500 text-white"
+                              : "bg-white/15 text-white"
+                          : "opacity-60 hover:opacity-100"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={togglingDownload}
+                onClick={handleToggleDownload}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer ${
+                  album.allow_download !== 0
+                    ? "border-emerald-500/45 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
+                    : "hover:bg-white/10"
+                }`}
+                style={
+                  album.allow_download !== 0
+                    ? undefined
+                    : {
+                        backgroundColor: "var(--bg-surface-2)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-secondary)",
+                      }
+                }
+                title="Bật/tắt nút cho phép khách tải ảnh gốc từ Google Drive"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>
+                  {album.allow_download !== 0 ? "Cho tải ảnh" : "Đang tắt tải"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={togglingPortfolio}
+                onClick={handleTogglePortfolio}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer ${
+                  album.is_public_portfolio === 1
+                    ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-300 hover:bg-indigo-500/25"
+                    : "hover:bg-white/10"
+                }`}
+                style={
+                  album.is_public_portfolio === 1
+                    ? undefined
+                    : {
+                        backgroundColor: "var(--bg-surface-2)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-primary)",
+                      }
+                }
+              >
+                <Globe className="h-3.5 w-3.5" />
+                <span>
+                  {album.is_public_portfolio === 1
+                    ? "Trên Portfolio"
+                    : "Đưa lên Portfolio"}
+                </span>
               </button>
             </div>
           </div>
@@ -708,76 +1006,148 @@ export function AdminAlbumDetailClient({
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2.5">
-            {/* Left Group: Ảnh gửi pill + Photo / Heart counters */}
+            {/* Left Group: Ảnh gửi + Ảnh đã chỉnh + Heart counters */}
             <div className="flex flex-wrap items-center gap-2">
               <div
-                className="inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold"
+                className="inline-flex h-9 items-center gap-1 rounded-full border p-0.5"
                 style={{
                   backgroundColor: "var(--bg-surface)",
                   borderColor: "var(--border-subtle)",
                 }}
               >
-                <span>Ảnh gửi</span>
-                <span className="rounded-full bg-[#e53935] px-2 py-0.5 text-[11px] font-bold text-white leading-none">
-                  {photos.length}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("original");
+                    setCurrentPage(1);
+                  }}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                    activeTab === "original"
+                      ? "bg-white/15 text-white"
+                      : "opacity-70 hover:opacity-100"
+                  }`}
+                >
+                  <span>Ảnh gửi</span>
+                  <span className="rounded-full bg-[#e53935] px-2 py-0.5 text-[10px] font-bold text-white leading-none">
+                    {originalPhotos.length}
+                  </span>
+                </button>
+
+                {editedPhotos.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("edited");
+                      setCurrentPage(1);
+                    }}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                      activeTab === "edited"
+                        ? "bg-emerald-500/25 text-emerald-300"
+                        : "opacity-75 hover:opacity-100"
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Ảnh đã chỉnh</span>
+                    <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white leading-none">
+                      {editedPhotos.length}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditedFolderInput(album.edited_folder_url || "");
+                      setEditedError("");
+                      setEditedModalOpen(true);
+                    }}
+                    className="inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/15 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Ảnh đã chỉnh</span>
+                  </button>
+                )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setFilter("all")}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  filter === "all"
-                    ? "bg-white text-black border-white"
-                    : "hover:bg-white/10"
-                }`}
-                style={
-                  filter === "all"
-                    ? undefined
-                    : {
-                        backgroundColor: "var(--bg-surface)",
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-primary)",
-                      }
-                }
-              >
-                <ImageIcon className="h-3.5 w-3.5" />
-                <span>{photos.length}</span>
-              </button>
+              {activeTab === "original" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilter("all");
+                      setCurrentPage(1);
+                    }}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      filter === "all"
+                        ? "bg-white text-black border-white"
+                        : "hover:bg-white/10"
+                    }`}
+                    style={
+                      filter === "all"
+                        ? undefined
+                        : {
+                            backgroundColor: "var(--bg-surface)",
+                            borderColor: "var(--border-subtle)",
+                            color: "var(--text-primary)",
+                          }
+                    }
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span>{originalPhotos.length}</span>
+                  </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  setFilter(filter === "hearted" ? "all" : "hearted")
-                }
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  filter === "hearted"
-                    ? "bg-[#e53935] text-white border-[#e53935]"
-                    : "hover:bg-white/10"
-                }`}
-                style={
-                  filter === "hearted"
-                    ? undefined
-                    : {
-                        backgroundColor: "var(--bg-surface)",
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-primary)",
-                      }
-                }
-                title="Lọc các ảnh khách đã thả tim"
-              >
-                <Heart
-                  className={`h-3.5 w-3.5 ${
-                    filter === "hearted"
-                      ? "fill-white text-white"
-                      : "fill-[#e53935] text-[#e53935]"
-                  }`}
-                />
-                <span>
-                  {heartedPhotos.length}
-                  {album.max_selections ? `/${album.max_selections}` : ""}
-                </span>
-              </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilter(filter === "hearted" ? "all" : "hearted");
+                      setCurrentPage(1);
+                    }}
+                    className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      filter === "hearted"
+                        ? "bg-[#e53935] text-white border-[#e53935]"
+                        : "hover:bg-white/10"
+                    }`}
+                    style={
+                      filter === "hearted"
+                        ? undefined
+                        : {
+                            backgroundColor: "var(--bg-surface)",
+                            borderColor: "var(--border-subtle)",
+                            color: "var(--text-primary)",
+                          }
+                    }
+                    title="Lọc các ảnh khách đã thả tim"
+                  >
+                    <Heart
+                      className={`h-3.5 w-3.5 ${
+                        filter === "hearted"
+                          ? "fill-white text-white"
+                          : "fill-[#e53935] text-[#e53935]"
+                      }`}
+                    />
+                    <span>
+                      {heartedPhotos.length}
+                      {album.max_selections ? `/${album.max_selections}` : ""}
+                    </span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditedFolderInput(album.edited_folder_url || "");
+                    setEditedError("");
+                    setEditedModalOpen(true);
+                  }}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium hover:bg-white/10 cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  <Wand2 className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>Đổi / Cập nhật thư mục đã chỉnh</span>
+                </button>
+              )}
             </div>
 
             {/* Right Group: Pill Action Clusters (Cập nhật / Khoá + Danh sách Lightroom / Lọc file / Tải xuống) */}
@@ -793,16 +1163,28 @@ export function AdminAlbumDetailClient({
                 {album.source === "google_drive" && (
                   <button
                     type="button"
-                    disabled={syncing}
-                    onClick={handleSyncDrive}
+                    disabled={syncing || syncingEdited}
+                    onClick={() =>
+                      activeTab === "edited"
+                        ? handleSyncEditedFolder()
+                        : handleSyncDrive()
+                    }
                     className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors hover:bg-white/10 disabled:opacity-50 cursor-pointer"
                     style={{ color: "var(--text-primary)" }}
-                    title="Đồng bộ lại ảnh từ thư mục Google Drive"
+                    title={
+                      activeTab === "edited"
+                        ? "Đồng bộ lại thư mục Ảnh đã chỉnh từ Google Drive"
+                        : "Đồng bộ lại ảnh gốc từ thư mục Google Drive"
+                    }
                   >
                     <RefreshCw
-                      className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`}
+                      className={`h-3.5 w-3.5 ${
+                        syncing || syncingEdited ? "animate-spin" : ""
+                      }`}
                     />
-                    <span>{syncing ? "Đang tải..." : "Cập nhật"}</span>
+                    <span>
+                      {syncing || syncingEdited ? "Đang tải..." : "Cập nhật"}
+                    </span>
                   </button>
                 )}
 
@@ -860,12 +1242,28 @@ export function AdminAlbumDetailClient({
 
                   {showExportMenu && (
                     <div
-                      className="absolute right-0 mt-2 w-72 rounded-2xl border p-2 shadow-2xl z-50"
+                      className="absolute right-0 mt-2 w-80 rounded-2xl border p-2 shadow-2xl z-50"
                       style={{
                         backgroundColor: "var(--bg-surface)",
                         borderColor: "var(--border-strong)",
                       }}
                     >
+                      <button
+                        type="button"
+                        onClick={handleDownloadBat}
+                        className="mb-1.5 flex w-full items-start gap-2.5 rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-3 py-2.5 text-left transition-colors hover:bg-emerald-500/20 cursor-pointer"
+                      >
+                        <FolderOutput className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-emerald-300">
+                            Tách ảnh tự động cho Photoshop (.bat)
+                          </div>
+                          <div className="text-[10px] text-emerald-200/75 mt-0.5 leading-snug">
+                            Thả vào thư mục ảnh → nhấp đúp để tự copy cả JPG &amp; Raw vào thư mục Da_Chon
+                          </div>
+                        </div>
+                      </button>
+
                       <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider opacity-60">
                         Copy tên file đã thả tim ({heartedPhotos.length} ảnh)
                       </div>
@@ -918,6 +1316,15 @@ export function AdminAlbumDetailClient({
                       />
                       <button
                         type="button"
+                        onClick={handleDownloadTxt}
+                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium hover:bg-white/10 cursor-pointer"
+                      >
+                        <Download className="h-3.5 w-3.5 opacity-70" />
+                        <span>Tải danh sách tên file (.txt)</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => {
                           setShowExportPreview((v) => !v);
                           setShowExportMenu(false);
@@ -949,13 +1356,12 @@ export function AdminAlbumDetailClient({
 
                 <button
                   type="button"
-                  onClick={handleDownloadTxt}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors hover:bg-white/10 cursor-pointer"
-                  style={{ color: "var(--text-primary)" }}
-                  title="Tải danh sách tên file đã chọn (.txt)"
+                  onClick={handleDownloadBat}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-emerald-400 transition-colors hover:bg-white/10 cursor-pointer"
+                  title="Tải file .bat bỏ vào thư mục ảnh, nhấp đúp tự copy JPG + Raw vào Da_Chon cho Photoshop"
                 >
-                  <Download className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Tải .txt</span>
+                  <FolderOutput className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Tách ảnh (.bat)</span>
                 </button>
               </div>
             </div>
@@ -1046,39 +1452,51 @@ export function AdminAlbumDetailClient({
             className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-2.5"
             style={{ borderColor: "var(--border-subtle)" }}
           >
-            <div className="flex items-center gap-5 text-xs font-medium">
-              {(
-                [
-                  ["all", "Tất cả"],
-                  ["hearted", `Đã thả tim (${heartedPhotos.length})`],
+            {activeTab === "original" ? (
+              <div className="flex items-center gap-5 text-xs font-medium">
+                {(
                   [
-                    "unhearted",
-                    `Chưa chọn (${photos.length - heartedPhotos.length})`,
-                  ],
-                ] as [PhotoFilter, string][]
-              ).map(([key, label]) => {
-                const active = filter === key;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setFilter(key)}
-                    className="relative pb-1 transition-colors cursor-pointer"
-                    style={{
-                      color: active
-                        ? "var(--text-primary)"
-                        : "var(--text-muted)",
-                      fontWeight: active ? 700 : 500,
-                    }}
-                  >
-                    {label}
-                    {active && (
-                      <span className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-[#e53935]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                    ["all", "Tất cả"],
+                    ["hearted", `Đã thả tim (${heartedPhotos.length})`],
+                    [
+                      "unhearted",
+                      `Chưa chọn (${originalPhotos.length - heartedPhotos.length})`,
+                    ],
+                  ] as [PhotoFilter, string][]
+                ).map(([key, label]) => {
+                  const active = filter === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => {
+                        setFilter(key);
+                        setCurrentPage(1);
+                      }}
+                      className="relative pb-1 transition-colors cursor-pointer"
+                      style={{
+                        color: active
+                          ? "var(--text-primary)"
+                          : "var(--text-muted)",
+                        fontWeight: active ? 700 : 500,
+                      }}
+                    >
+                      {label}
+                      {active && (
+                        <span className="absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-[#e53935]" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  Đang xem {editedPhotos.length} ảnh đã chỉnh sửa hoàn thiện
+                </span>
+              </div>
+            )}
 
             <div className="flex items-center gap-2 text-xs">
               <ArrowUpDown
@@ -1109,7 +1527,7 @@ export function AdminAlbumDetailClient({
           </div>
         </div>
 
-        {/* Shotpik-style 4-column Natural-Ratio Masonry Photo Grid */}
+        {/* Shotpik-style 4-column iOS-safe Paginated Masonry Photo Grid */}
         {visiblePhotos.length === 0 ? (
           <div
             className="mt-4 rounded-2xl border border-dashed py-16 text-center text-sm"
@@ -1124,98 +1542,127 @@ export function AdminAlbumDetailClient({
               : "Không có ảnh nào khớp với bộ lọc hiện tại."}
           </div>
         ) : (
-          <div className="mt-2 columns-2 gap-3 sm:columns-3 lg:columns-4 space-y-3">
-            {visiblePhotos.map((photo, index) => {
-              const isHearted = photo.is_hearted === 1;
-              const isCover = album.cover_photo_id === photo.id;
-              const driveViewUrl =
-                album.source === "google_drive"
-                  ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(
-                      photo.drive_file_id
-                    )}`
-                  : getClientPhotoUrl(photo, 2000);
+          <div className="mt-2 space-y-4">
+            <PaginationBar
+              currentPage={safePage}
+              totalPages={totalPages}
+              totalItems={visiblePhotos.length}
+              pageSize={ADMIN_PAGE_SIZE}
+              onPageChange={handleAdminPageChange}
+              compact
+            />
 
-              return (
-                <div
-                  key={photo.id}
-                  onClick={() => setLightboxIndex(index)}
-                  className={`group relative break-inside-avoid overflow-hidden rounded-xl cursor-pointer transition-all duration-200 ${
-                    isHearted
-                      ? "ring-2 ring-[#e53935] shadow-lg shadow-red-900/25"
-                      : ""
-                  }`}
-                  style={{ backgroundColor: "var(--bg-surface-2)" }}
-                >
-                  <img
-                    src={getClientPhotoUrl(photo, 800)}
-                    alt={photo.filename}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    onError={(e) => handleDriveImageError(e, photo, 800)}
-                    className="block w-full h-auto object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                  />
+            <MasonryGrid
+              items={pagedPhotos}
+              getKey={(p) => p.id}
+              renderItem={(photo, pageIdx) => {
+                const isEditedView = activeTab === "edited";
+                const isHearted = !isEditedView && photo.is_hearted === 1;
+                const isCover = album.cover_photo_id === photo.id;
+                const globalIndex = (safePage - 1) * ADMIN_PAGE_SIZE + pageIdx;
+                const driveViewUrl =
+                  album.source === "google_drive"
+                    ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(
+                        photo.drive_file_id
+                      )}`
+                    : getClientPhotoUrl(photo, 2000);
 
-                  {/* Subtle hover gradient */}
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/55 opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
-
-                  {/* Top-left: Subtle Heart Toggle (matching Shotpik top-left star/heart placement) */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleHeart(photo);
-                    }}
-                    className={`absolute left-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full transition-all cursor-pointer ${
+                return (
+                  <div
+                    onClick={() => setLightboxIndex(globalIndex)}
+                    className={`group relative overflow-hidden rounded-xl cursor-pointer transition-colors ${
                       isHearted
-                        ? "bg-[#e53935] text-white shadow-md scale-100"
-                        : "bg-black/30 text-white/85 backdrop-blur-sm opacity-80 group-hover:opacity-100 hover:bg-black/60"
+                        ? "ring-2 ring-[#e53935]"
+                        : ""
                     }`}
-                    title={isHearted ? "Bỏ tim" : "Thả tim"}
+                    style={{ backgroundColor: "var(--bg-surface-2)" }}
                   >
-                    <Heart
-                      className={`h-4 w-4 ${isHearted ? "fill-white" : ""}`}
+                    <img
+                      src={getClientPhotoUrl(photo, 560)}
+                      alt={photo.filename}
+                      loading="lazy"
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleDriveImageError(e, photo, 560)}
+                      className="block w-full h-auto object-cover"
                     />
-                  </button>
 
-                  {/* Top-right: Cover indicator / Set as cover on hover */}
-                  {isCover ? (
-                    <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2.5 py-0.5 text-[10px] font-bold text-white shadow">
-                      <Check className="h-3 w-3" />
-                      Ảnh bìa
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/35 via-transparent to-black/55 opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+
+                    {/* Top-left: Heart Toggle (original tab) or Edited badge */}
+                    {isEditedView ? (
+                      <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-600/90 px-2.5 py-0.5 text-[10px] font-bold text-white shadow">
+                        <Sparkles className="h-3 w-3" />
+                        Đã chỉnh
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleHeart(photo);
+                        }}
+                        className={`absolute left-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                          isHearted
+                            ? "bg-[#e53935] text-white shadow-md"
+                            : "bg-black/55 text-white/90 hover:bg-black/80"
+                        }`}
+                        title={isHearted ? "Bỏ tim" : "Thả tim"}
+                      >
+                        <Heart
+                          className={`h-4 w-4 ${isHearted ? "fill-white" : ""}`}
+                        />
+                      </button>
+                    )}
+
+                    {/* Top-right: Cover indicator / Set as cover */}
+                    {isCover ? (
+                      <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2.5 py-0.5 text-[10px] font-bold text-white shadow">
+                        <Check className="h-3 w-3" />
+                        Ảnh bìa
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSetCover(photo);
+                        }}
+                        className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[10px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/85 cursor-pointer"
+                      >
+                        <ImageIcon className="h-3 w-3" />
+                        <span>Đặt bìa</span>
+                      </button>
+                    )}
+
+                    {/* Bottom-left: Filename on hover */}
+                    <span className="pointer-events-none absolute bottom-2.5 left-3 right-12 truncate text-[11px] font-medium text-white/95 drop-shadow opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                      {photo.filename}
                     </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleSetCover(photo);
-                      }}
-                      className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[10px] font-medium text-white backdrop-blur-sm opacity-0 transition-opacity group-hover:opacity-100 hover:bg-black/80 cursor-pointer"
+
+                    {/* Bottom-right: Circular white Download button */}
+                    <a
+                      href={driveViewUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow-md transition-transform hover:scale-105 hover:bg-white"
+                      title={`Tải ảnh gốc ${photo.filename}`}
                     >
-                      <ImageIcon className="h-3 w-3" />
-                      <span>Đặt bìa</span>
-                    </button>
-                  )}
+                      <Download className="h-4 w-4" />
+                    </a>
+                  </div>
+                );
+              }}
+            />
 
-                  {/* Bottom-left: Filename cleanly revealed on hover */}
-                  <span className="pointer-events-none absolute bottom-2.5 left-3 right-12 truncate text-[11px] font-medium text-white/95 drop-shadow opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-                    {photo.filename}
-                  </span>
-
-                  {/* Bottom-right: Circular white Download button (just like Shotpik!) */}
-                  <a
-                    href={driveViewUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow-md transition-transform hover:scale-105 hover:bg-white"
-                    title={`Tải ảnh gốc ${photo.filename}`}
-                  >
-                    <Download className="h-4 w-4" />
-                  </a>
-                </div>
-              );
-            })}
+            <PaginationBar
+              currentPage={safePage}
+              totalPages={totalPages}
+              totalItems={visiblePhotos.length}
+              pageSize={ADMIN_PAGE_SIZE}
+              onPageChange={handleAdminPageChange}
+            />
           </div>
         )}
       </main>
@@ -1229,10 +1676,12 @@ export function AdminAlbumDetailClient({
           onNavigate={setLightboxIndex}
           onToggleHeart={handleToggleHeart}
           isLocked={false}
+          hideHeart={activeTab === "edited"}
+          allowDownload
           canSetCover
           coverPhotoId={album.cover_photo_id}
           onSetCover={handleSetCover}
-          heartedCount={heartedPhotos.length}
+          heartedCount={activeTab === "edited" ? undefined : heartedPhotos.length}
           maxSelections={album.max_selections}
         />
       )}
@@ -1305,15 +1754,12 @@ export function AdminAlbumDetailClient({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-semibold">
-                    Giới hạn số ảnh chọn
+                    Ngày chụp (thống kê show)
                   </label>
                   <input
-                    type="number"
-                    min={1}
-                    max={10000}
-                    value={editMaxSelections}
-                    onChange={(e) => setEditMaxSelections(e.target.value)}
-                    placeholder="Không giới hạn"
+                    type="date"
+                    value={editShootDate}
+                    onChange={(e) => setEditShootDate(e.target.value)}
                     className="w-full rounded-xl border px-3.5 py-2 text-sm outline-none focus:border-red-500/70"
                     style={{
                       backgroundColor: "var(--bg-surface-2)",
@@ -1338,6 +1784,26 @@ export function AdminAlbumDetailClient({
                     }}
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold">
+                  Giới hạn số ảnh chọn
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={10000}
+                  value={editMaxSelections}
+                  onChange={(e) => setEditMaxSelections(e.target.value)}
+                  placeholder="Không giới hạn"
+                  className="w-full rounded-xl border px-3.5 py-2 text-sm outline-none focus:border-red-500/70"
+                  style={{
+                    backgroundColor: "var(--bg-surface-2)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-primary)",
+                  }}
+                />
               </div>
 
               <div
@@ -1389,6 +1855,165 @@ export function AdminAlbumDetailClient({
           pushToast("success", "Đã cập nhật ảnh bìa album!");
         }}
       />
+
+      {/* Add / Update Edited Photos Folder Modal */}
+      {editedModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !syncingEdited)
+              setEditedModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-strong)",
+            }}
+          >
+            <div
+              className="flex items-center justify-between border-b px-6 py-4"
+              style={{ borderColor: "var(--border-subtle)" }}
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <div>
+                  <h2 className="text-base font-bold">
+                    {editedPhotos.length > 0
+                      ? "Cập nhật thư mục Ảnh đã chỉnh"
+                      : "Thêm ảnh đã chỉnh sửa (Retouch)"}
+                  </h2>
+                  <p
+                    className="text-xs"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Khách dùng lại đúng link album cũ để xem &amp; tải bộ ảnh đã chỉnh xong
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={syncingEdited}
+                onClick={() => setEditedModalOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white/10 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSyncEditedFolder} className="p-6 space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold">
+                  Link thư mục Google Drive chứa ảnh đã retouch{" "}
+                  <span className="text-red-400">*</span>
+                </label>
+                <div className="relative">
+                  <HardDrive
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2"
+                    style={{ color: "var(--text-muted)" }}
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={editedFolderInput}
+                    onChange={(e) => setEditedFolderInput(e.target.value)}
+                    placeholder="https://drive.google.com/drive/folders/..."
+                    className="w-full rounded-xl border py-2.5 pl-10 pr-3.5 text-sm outline-none focus:border-emerald-500/70"
+                    style={{
+                      backgroundColor: "var(--bg-surface-2)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </div>
+                <p
+                  className="mt-1.5 text-[11px]"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  Nhớ bật chia sẻ công khai &ldquo;Bất kỳ ai có đường liên kết&rdquo; cho thư mục ảnh đã chỉnh này.
+                </p>
+              </div>
+
+              <label
+                className="flex items-start gap-2.5 rounded-xl border p-3 cursor-pointer select-none"
+                style={{
+                  backgroundColor: "var(--bg-surface-2)",
+                  borderColor: "var(--border-subtle)",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={editedMarkDelivered}
+                  onChange={(e) => setEditedMarkDelivered(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-emerald-500 cursor-pointer"
+                />
+                <div className="text-xs leading-relaxed">
+                  <div className="font-semibold">
+                    Tự động đánh dấu đơn là &ldquo;Đã trả ảnh&rdquo;
+                  </div>
+                  <div style={{ color: "var(--text-muted)" }}>
+                    Album sẽ chuyển từ Cần retouch sang Đã trả ảnh và mặc định mở tab Ảnh đã chỉnh khi khách vào xem.
+                  </div>
+                </div>
+              </label>
+
+              {editedError && (
+                <div className="rounded-xl border border-red-500/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400">
+                  {editedError}
+                </div>
+              )}
+
+              <div
+                className="flex items-center justify-between border-t pt-4"
+                style={{ borderColor: "var(--border-subtle)" }}
+              >
+                {editedPhotos.length > 0 ? (
+                  <button
+                    type="button"
+                    disabled={syncingEdited}
+                    onClick={handleRemoveEditedFolder}
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-red-400 hover:bg-red-500/10 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Gỡ tab đã chỉnh</span>
+                  </button>
+                ) : (
+                  <span />
+                )}
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={syncingEdited}
+                    onClick={() => setEditedModalOpen(false)}
+                    className="rounded-full border px-4 py-2 text-xs font-medium cursor-pointer"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  >
+                    Huỷ
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={syncingEdited}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-5 py-2 text-xs font-bold text-white hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+                  >
+                    {syncingEdited ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <span>Đang đồng bộ...</span>
+                      </>
+                    ) : (
+                      <span>Đồng bộ ảnh đã chỉnh</span>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <ToastContainer
         toasts={toasts}

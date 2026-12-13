@@ -15,9 +15,20 @@ import type {
   Photo,
   AppSettings,
   PublicStudioProfile,
+  WorkflowStatus,
 } from "./types";
+import { parseShootDateFromTitle } from "./client-utils";
 
 export const SESSION_COOKIE_NAME = "shotpics_session";
+export const DEFAULT_STUDIO_NAME =
+  (process.env.STUDIO_NAME || "My Photo Studio").trim() || "My Photo Studio";
+
+export function isDatabaseConfigured(): boolean {
+  if (process.env.TURSO_DATABASE_URL?.trim()) return true;
+  // Local/self-hosted servers can use local SQLite in ./data/shotpics.db;
+  // Vercel serverless filesystem is read-only so Turso is required there.
+  return !process.env.VERCEL;
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -34,6 +45,10 @@ function getClient(): Client {
         url: tursoUrl,
         authToken: process.env.TURSO_AUTH_TOKEN?.trim() || undefined,
       });
+    } else if (process.env.VERCEL) {
+      throw new Error(
+        "DATABASE_NOT_CONFIGURED: Thiếu biến môi trường TURSO_DATABASE_URL trên Vercel."
+      );
     } else {
       const dataDir = path.join(process.cwd(), "data");
       if (!fs.existsSync(dataDir)) {
@@ -64,6 +79,8 @@ async function ensureInitialized(): Promise<Client> {
           client_name TEXT NOT NULL DEFAULT '',
           drive_folder_url TEXT NOT NULL,
           drive_folder_id TEXT NOT NULL,
+          edited_folder_url TEXT NOT NULL DEFAULT '',
+          edited_folder_id TEXT NOT NULL DEFAULT '',
           source TEXT NOT NULL DEFAULT 'google_drive',
           cover_photo_id TEXT,
           max_selections INTEGER,
@@ -71,7 +88,10 @@ async function ensureInitialized(): Promise<Client> {
           locked_at TEXT,
           locked_by TEXT,
           expires_at TEXT,
+          shoot_date TEXT,
           is_public_portfolio INTEGER NOT NULL DEFAULT 0,
+          allow_download INTEGER NOT NULL DEFAULT 1,
+          workflow_status TEXT NOT NULL DEFAULT 'selecting',
           last_synced_at TEXT,
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
@@ -86,6 +106,7 @@ async function ensureInitialized(): Promise<Client> {
           width INTEGER,
           height INTEGER,
           direct_url TEXT,
+          category TEXT NOT NULL DEFAULT 'original',
           is_hearted INTEGER NOT NULL DEFAULT 0,
           hearted_at TEXT,
           sort_order INTEGER NOT NULL DEFAULT 0,
@@ -96,7 +117,7 @@ async function ensureInitialized(): Promise<Client> {
         `CREATE INDEX IF NOT EXISTS idx_albums_slug ON albums(slug)`,
         {
           sql: "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
-          args: ["studio_name", "Quy Studio"],
+          args: ["studio_name", DEFAULT_STUDIO_NAME],
         },
         {
           sql: "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
@@ -156,6 +177,67 @@ async function ensureInitialized(): Promise<Client> {
       } catch {
         // Column already exists
       }
+      try {
+        await client.execute(
+          "ALTER TABLE albums ADD COLUMN allow_download INTEGER NOT NULL DEFAULT 1"
+        );
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(
+          "ALTER TABLE albums ADD COLUMN workflow_status TEXT NOT NULL DEFAULT 'selecting'"
+        );
+        // Backfill already-locked albums as needing retouch
+        await client.execute(
+          "UPDATE albums SET workflow_status = 'retouching' WHERE is_locked = 1 AND workflow_status = 'selecting'"
+        );
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(
+          "ALTER TABLE albums ADD COLUMN edited_folder_url TEXT NOT NULL DEFAULT ''"
+        );
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(
+          "ALTER TABLE albums ADD COLUMN edited_folder_id TEXT NOT NULL DEFAULT ''"
+        );
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute(
+          "ALTER TABLE photos ADD COLUMN category TEXT NOT NULL DEFAULT 'original'"
+        );
+      } catch {
+        // Column already exists
+      }
+      try {
+        await client.execute("ALTER TABLE albums ADD COLUMN shoot_date TEXT");
+        // Backfill shoot_date from album titles like "TN 26.11.2026" or "Pre IUH 31.10.2026"
+        const existingAlbums = await client.execute(
+          "SELECT id, title FROM albums WHERE shoot_date IS NULL"
+        );
+        const backfillStmts: InStatement[] = [];
+        for (const r of existingAlbums.rows) {
+          const parsed = parseShootDateFromTitle(String(r.title || ""));
+          if (parsed) {
+            backfillStmts.push({
+              sql: "UPDATE albums SET shoot_date = ? WHERE id = ?",
+              args: [parsed, String(r.id)],
+            });
+          }
+        }
+        if (backfillStmts.length > 0) {
+          await client.batch(backfillStmts, "write");
+        }
+      } catch {
+        // Column already exists
+      }
     })().catch((err) => {
       globalThis.__shotpicsInitPromise = undefined;
       throw err;
@@ -165,7 +247,15 @@ async function ensureInitialized(): Promise<Client> {
   return client;
 }
 
+function parseWorkflowStatus(raw: unknown, isLocked: number): WorkflowStatus {
+  if (raw === "selecting" || raw === "retouching" || raw === "delivered") {
+    return raw;
+  }
+  return isLocked === 1 ? "retouching" : "selecting";
+}
+
 function rowToAlbum(row: Row): Album {
+  const isLocked = Number(row.is_locked ?? 0);
   return {
     id: String(row.id),
     slug: String(row.slug),
@@ -173,20 +263,28 @@ function rowToAlbum(row: Row): Album {
     client_name: String(row.client_name ?? ""),
     drive_folder_url: String(row.drive_folder_url ?? ""),
     drive_folder_id: String(row.drive_folder_id ?? ""),
+    edited_folder_url: String(row.edited_folder_url ?? ""),
+    edited_folder_id: String(row.edited_folder_id ?? ""),
     source: row.source === "demo" ? "demo" : "google_drive",
     cover_photo_id: row.cover_photo_id ? String(row.cover_photo_id) : null,
     max_selections:
       row.max_selections !== null && row.max_selections !== undefined
         ? Number(row.max_selections)
         : null,
-    is_locked: Number(row.is_locked ?? 0),
+    is_locked: isLocked,
     locked_at: row.locked_at ? String(row.locked_at) : null,
     locked_by:
       row.locked_by === "client" || row.locked_by === "photographer"
         ? row.locked_by
         : null,
     expires_at: row.expires_at ? String(row.expires_at) : null,
+    shoot_date: row.shoot_date ? String(row.shoot_date) : null,
     is_public_portfolio: Number(row.is_public_portfolio ?? 0),
+    allow_download:
+      row.allow_download !== null && row.allow_download !== undefined
+        ? Number(row.allow_download)
+        : 1,
+    workflow_status: parseWorkflowStatus(row.workflow_status, isLocked),
     last_synced_at: row.last_synced_at ? String(row.last_synced_at) : null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
@@ -208,6 +306,7 @@ function rowToPhoto(row: Row): Photo {
         ? Number(row.height)
         : null,
     direct_url: row.direct_url ? String(row.direct_url) : null,
+    category: row.category === "edited" ? "edited" : "original",
     is_hearted: Number(row.is_hearted ?? 0),
     hearted_at: row.hearted_at ? String(row.hearted_at) : null,
     sort_order: Number(row.sort_order ?? 0),
@@ -267,7 +366,7 @@ export async function getPublicStudioProfile(): Promise<PublicStudioProfile> {
   ]);
 
   return {
-    studio_name: studioName || "Quy Studio",
+    studio_name: studioName || DEFAULT_STUDIO_NAME,
     studio_tagline: tagline || "Lưu giữ khoảnh khắc tự nhiên & cảm xúc",
     studio_bio: bio || "",
     contact_phone: phone || "",
@@ -277,10 +376,17 @@ export async function getPublicStudioProfile(): Promise<PublicStudioProfile> {
   };
 }
 
+export async function getVercelApiToken(): Promise<string> {
+  const saved = (await getSetting("vercel_api_token")).trim();
+  if (saved) return saved;
+  return (process.env.VERCEL_API_TOKEN || "").trim();
+}
+
 export async function getPublicAppSettings(): Promise<AppSettings> {
-  const [profile, apiKey, usingDefault] = await Promise.all([
+  const [profile, apiKey, vercelToken, usingDefault] = await Promise.all([
     getPublicStudioProfile(),
     getDriveApiKey(),
+    getVercelApiToken(),
     getSetting("using_default_password"),
   ]);
 
@@ -291,10 +397,19 @@ export async function getPublicAppSettings(): Promise<AppSettings> {
         ? "••••••••"
         : "";
 
+  const vercelPreview =
+    vercelToken.length > 8
+      ? `${vercelToken.slice(0, 4)}••••••••${vercelToken.slice(-4)}`
+      : vercelToken
+        ? "••••••••"
+        : "";
+
   return {
     ...profile,
     has_drive_api_key: apiKey.length > 0,
     drive_api_key_preview: preview,
+    has_vercel_token: vercelToken.length > 0,
+    vercel_token_preview: vercelPreview,
     using_default_password: usingDefault === "1",
   };
 }
@@ -304,8 +419,13 @@ export async function getOwnerSecretKey(): Promise<string> {
   if (fromEnv) return fromEnv;
   const saved = (await getSetting("owner_secret_key")).trim();
   if (saved) return saved;
-  const generated = `quy-${crypto.randomBytes(8).toString("hex")}`;
+  const generated = `owner-${crypto.randomBytes(8).toString("hex")}`;
   await setSetting("owner_secret_key", generated);
+  if (process.env.NODE_ENV !== "production") {
+    console.log(
+      `\n[ShotPics] Link bí mật mở trang quản lý local: http://localhost:3000/open/${generated}\n`
+    );
+  }
   return generated;
 }
 
@@ -350,8 +470,9 @@ export async function listAlbumsWithStats(): Promise<AlbumWithStats[]> {
   const res = await db.execute(`
     SELECT
       a.*,
-      COUNT(p.id) AS photo_count,
-      COALESCE(SUM(CASE WHEN p.is_hearted = 1 THEN 1 ELSE 0 END), 0) AS hearted_count
+      COALESCE(SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(p.category, 'original') = 'original' THEN 1 ELSE 0 END), 0) AS photo_count,
+      COALESCE(SUM(CASE WHEN p.id IS NOT NULL AND p.category = 'edited' THEN 1 ELSE 0 END), 0) AS edited_count,
+      COALESCE(SUM(CASE WHEN p.is_hearted = 1 AND COALESCE(p.category, 'original') = 'original' THEN 1 ELSE 0 END), 0) AS hearted_count
     FROM albums a
     LEFT JOIN photos p ON p.album_id = a.id
     GROUP BY a.id
@@ -365,6 +486,7 @@ export async function listAlbumsWithStats(): Promise<AlbumWithStats[]> {
       return {
         ...album,
         photo_count: Number(row.photo_count ?? 0),
+        edited_count: Number(row.edited_count ?? 0),
         hearted_count: Number(row.hearted_count ?? 0),
         cover_photo: cover,
       };
@@ -377,7 +499,8 @@ export async function listPublicPortfolioAlbums(): Promise<AlbumWithStats[]> {
   const res = await db.execute(`
     SELECT
       a.*,
-      COUNT(p.id) AS photo_count,
+      COALESCE(SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(p.category, 'original') = 'original' THEN 1 ELSE 0 END), 0) AS photo_count,
+      COALESCE(SUM(CASE WHEN p.id IS NOT NULL AND p.category = 'edited' THEN 1 ELSE 0 END), 0) AS edited_count,
       0 AS hearted_count
     FROM albums a
     LEFT JOIN photos p ON p.album_id = a.id
@@ -393,6 +516,7 @@ export async function listPublicPortfolioAlbums(): Promise<AlbumWithStats[]> {
       return {
         ...album,
         photo_count: Number(row.photo_count ?? 0),
+        edited_count: Number(row.edited_count ?? 0),
         hearted_count: 0,
         cover_photo: cover,
       };
@@ -426,8 +550,9 @@ export async function getAlbumWithStatsById(
     sql: `
       SELECT
         a.*,
-        COUNT(p.id) AS photo_count,
-        COALESCE(SUM(CASE WHEN p.is_hearted = 1 THEN 1 ELSE 0 END), 0) AS hearted_count
+        COALESCE(SUM(CASE WHEN p.id IS NOT NULL AND COALESCE(p.category, 'original') = 'original' THEN 1 ELSE 0 END), 0) AS photo_count,
+        COALESCE(SUM(CASE WHEN p.id IS NOT NULL AND p.category = 'edited' THEN 1 ELSE 0 END), 0) AS edited_count,
+        COALESCE(SUM(CASE WHEN p.is_hearted = 1 AND COALESCE(p.category, 'original') = 'original' THEN 1 ELSE 0 END), 0) AS hearted_count
       FROM albums a
       LEFT JOIN photos p ON p.album_id = a.id
       WHERE a.id = ?
@@ -445,6 +570,7 @@ export async function getAlbumWithStatsById(
   return {
     ...album,
     photo_count: Number(row.photo_count ?? 0),
+    edited_count: Number(row.edited_count ?? 0),
     hearted_count: Number(row.hearted_count ?? 0),
     cover_photo: cover,
   };
@@ -501,19 +627,25 @@ export async function createAlbumRecord(input: {
   source?: "google_drive" | "demo";
   max_selections?: number | null;
   expires_at?: string | null;
+  shoot_date?: string | null;
   is_public_portfolio?: boolean;
+  allow_download?: boolean;
 }): Promise<Album> {
   const db = await ensureInitialized();
   const id = generateId("alb");
   const slug = slugify(input.title);
   const now = new Date().toISOString();
+  const resolvedShootDate =
+    input.shoot_date?.trim() ||
+    parseShootDateFromTitle(input.title) ||
+    now.slice(0, 10);
 
   await db.execute({
     sql: `
       INSERT INTO albums (
         id, slug, title, client_name, drive_folder_url, drive_folder_id,
-        source, max_selections, expires_at, is_public_portfolio, last_synced_at, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        source, max_selections, expires_at, shoot_date, is_public_portfolio, allow_download, last_synced_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
     args: [
       id,
@@ -525,7 +657,9 @@ export async function createAlbumRecord(input: {
       input.source || "google_drive",
       input.max_selections ?? null,
       input.expires_at || null,
+      resolvedShootDate,
       input.is_public_portfolio ? 1 : 0,
+      input.allow_download === false ? 0 : 1,
       now,
       now,
       now,
@@ -550,7 +684,10 @@ export async function updateAlbumRecord(
     locked_by: "client" | "photographer" | null;
     cover_photo_id: string | null;
     expires_at: string | null;
+    shoot_date: string | null;
     is_public_portfolio: number;
+    allow_download: number;
+    workflow_status: WorkflowStatus;
   }
 ): Promise<AlbumWithStats | null> {
   const db = await ensureInitialized();
@@ -559,8 +696,8 @@ export async function updateAlbumRecord(
     sql: `
       UPDATE albums
       SET title = ?, client_name = ?, max_selections = ?, is_locked = ?,
-          locked_at = ?, locked_by = ?, cover_photo_id = ?, expires_at = ?,
-          is_public_portfolio = ?, updated_at = ?
+          locked_at = ?, locked_by = ?, cover_photo_id = ?, expires_at = ?, shoot_date = ?,
+          is_public_portfolio = ?, allow_download = ?, workflow_status = ?, updated_at = ?
       WHERE id = ?
     `,
     args: [
@@ -572,12 +709,62 @@ export async function updateAlbumRecord(
       fields.locked_by,
       fields.cover_photo_id,
       fields.expires_at,
+      fields.shoot_date,
       fields.is_public_portfolio,
+      fields.allow_download,
+      fields.workflow_status,
       now,
       id,
     ],
   });
   return getAlbumWithStatsById(id);
+}
+
+export async function updateAlbumEditedFolder(
+  id: string,
+  editedFolderUrl: string,
+  editedFolderId: string,
+  markDelivered: boolean
+): Promise<void> {
+  const db = await ensureInitialized();
+  const now = new Date().toISOString();
+  if (markDelivered) {
+    await db.execute({
+      sql: `
+        UPDATE albums
+        SET edited_folder_url = ?, edited_folder_id = ?, workflow_status = 'delivered', updated_at = ?
+        WHERE id = ?
+      `,
+      args: [editedFolderUrl, editedFolderId, now, id],
+    });
+  } else {
+    await db.execute({
+      sql: `
+        UPDATE albums
+        SET edited_folder_url = ?, edited_folder_id = ?, updated_at = ?
+        WHERE id = ?
+      `,
+      args: [editedFolderUrl, editedFolderId, now, id],
+    });
+  }
+}
+
+export async function clearAlbumEditedPhotos(albumId: string): Promise<void> {
+  const db = await ensureInitialized();
+  const now = new Date().toISOString();
+  await db.batch(
+    [
+      {
+        sql: "DELETE FROM photos WHERE album_id = ? AND category = 'edited'",
+        args: [albumId],
+      },
+      {
+        sql: "UPDATE albums SET edited_folder_url = '', edited_folder_id = '', updated_at = ? WHERE id = ?",
+        args: [now, albumId],
+      },
+    ],
+    "write"
+  );
 }
 
 export async function lockAlbumByClient(albumId: string): Promise<void> {
@@ -586,7 +773,9 @@ export async function lockAlbumByClient(albumId: string): Promise<void> {
   await db.execute({
     sql: `
       UPDATE albums
-      SET is_locked = 1, locked_at = ?, locked_by = 'client', updated_at = ?
+      SET is_locked = 1, locked_at = ?, locked_by = 'client',
+          workflow_status = CASE WHEN workflow_status = 'delivered' THEN 'delivered' ELSE 'retouching' END,
+          updated_at = ?
       WHERE id = ?
     `,
     args: [now, now, albumId],
@@ -611,12 +800,13 @@ export async function deleteAlbumRecord(id: string): Promise<boolean> {
  */
 export async function syncAlbumPhotos(
   albumId: string,
-  incomingPhotos: SyncPhotoInput[]
+  incomingPhotos: SyncPhotoInput[],
+  category: "original" | "edited" = "original"
 ): Promise<{ added: number; updated: number; removed: number; total: number }> {
   const db = await ensureInitialized();
   const existingRes = await db.execute({
-    sql: "SELECT id, drive_file_id FROM photos WHERE album_id = ?",
-    args: [albumId],
+    sql: "SELECT id, drive_file_id FROM photos WHERE album_id = ? AND COALESCE(category, 'original') = ?",
+    args: [albumId, category],
   });
 
   const existingByDriveId = new Map(
@@ -636,7 +826,7 @@ export async function syncAlbumPhotos(
       statements.push({
         sql: `
           UPDATE photos
-          SET filename = ?, mime_type = ?, size_bytes = ?, width = ?, height = ?, direct_url = ?, sort_order = ?
+          SET filename = ?, mime_type = ?, size_bytes = ?, width = ?, height = ?, direct_url = ?, sort_order = ?, category = ?
           WHERE id = ?
         `,
         args: [
@@ -647,6 +837,7 @@ export async function syncAlbumPhotos(
           photo.height ?? null,
           photo.direct_url ?? null,
           index,
+          category,
           prevId,
         ],
       });
@@ -654,10 +845,10 @@ export async function syncAlbumPhotos(
     } else {
       statements.push({
         sql: `
-          INSERT INTO photos (
+          INSERT OR REPLACE INTO photos (
             id, album_id, drive_file_id, filename, mime_type, size_bytes,
-            width, height, direct_url, is_hearted, hearted_at, sort_order
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)
+            width, height, direct_url, category, is_hearted, hearted_at, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?)
         `,
         args: [
           generateId("pho"),
@@ -669,6 +860,7 @@ export async function syncAlbumPhotos(
           photo.width ?? null,
           photo.height ?? null,
           photo.direct_url ?? null,
+          category,
           index,
         ],
       });
@@ -764,6 +956,13 @@ export async function togglePhotoHeart(params: {
     return { ok: false, code: "NOT_FOUND", message: "Không tìm thấy ảnh." };
   }
   const photo = rowToPhoto(photoRes.rows[0]);
+  if (photo.category === "edited") {
+    return {
+      ok: false,
+      code: "LOCKED",
+      message: "Ảnh đã chỉnh sửa không dùng để thả tim chọn ảnh.",
+    };
+  }
 
   const nextHearted =
     typeof params.hearted === "boolean"
@@ -775,7 +974,7 @@ export async function togglePhotoHeart(params: {
         : 1;
 
   const countRes = await db.execute({
-    sql: "SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ? AND is_hearted = 1",
+    sql: "SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ? AND is_hearted = 1 AND COALESCE(category, 'original') = 'original'",
     args: [params.albumId],
   });
   const currentCount = Number(countRes.rows[0]?.cnt ?? 0);
@@ -815,7 +1014,7 @@ export async function togglePhotoHeart(params: {
   const [updatedPhotoRes, newCountRes] = await Promise.all([
     db.execute({ sql: "SELECT * FROM photos WHERE id = ?", args: [photo.id] }),
     db.execute({
-      sql: "SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ? AND is_hearted = 1",
+      sql: "SELECT COUNT(*) AS cnt FROM photos WHERE album_id = ? AND is_hearted = 1 AND COALESCE(category, 'original') = 'original'",
       args: [params.albumId],
     }),
   ]);

@@ -15,14 +15,19 @@ import {
   Sparkles,
   ChevronDown,
   Image as ImageIcon,
-  Clock,
   Loader2,
   Globe,
-  FolderKanban,
   CheckCircle2,
+  Wand2,
+  BarChart3,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  ChevronUp,
 } from "lucide-react";
 import type { AlbumWithStats } from "@/lib/types";
 import {
+  getAlbumEffectiveShootDate,
   getClientPhotoUrl,
   handleDriveImageError,
 } from "@/lib/client-utils";
@@ -31,14 +36,18 @@ import { CreateAlbumModal } from "./CreateAlbumModal";
 import { CoverPickerModal } from "./CoverPickerModal";
 import { ToastContainer, type ToastItem } from "./Toast";
 
-type FilterStatus = "all" | "selecting" | "portfolio" | "expiring" | "locked";
-type SortOption = "newest" | "oldest" | "most_hearted" | "name_asc";
-
-function isExpiringSoon(expiresAt: string | null): boolean {
-  if (!expiresAt) return false;
-  const diffMs = new Date(expiresAt).getTime() - Date.now();
-  return diffMs > 0 && diffMs <= 7 * 24 * 60 * 60 * 1000;
-}
+type FilterStatus =
+  | "all"
+  | "retouching"
+  | "selecting"
+  | "delivered"
+  | "portfolio";
+type SortOption =
+  | "newest"
+  | "shoot_newest"
+  | "oldest"
+  | "most_hearted"
+  | "name_asc";
 
 export function DashboardClient({
   initialAlbums,
@@ -50,6 +59,8 @@ export function DashboardClient({
   const [albums, setAlbums] = useState<AlbumWithStats[]>(initialAlbums);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("all");
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string | null>(null);
+  const [statsExpanded, setStatsExpanded] = useState(true);
   const [sortBy, setSortBy] = useState<SortOption>("newest");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [modalOpen, setModalOpen] = useState(false);
@@ -107,26 +118,105 @@ export function DashboardClient({
     }
   }
 
-  const totalPhotos = useMemo(
-    () => albums.reduce((sum, a) => sum + a.photo_count, 0),
+  const retouchingCount = useMemo(
+    () => albums.filter((a) => a.workflow_status === "retouching").length,
     [albums]
   );
-  const totalHearted = useMemo(
-    () => albums.reduce((sum, a) => sum + a.hearted_count, 0),
+  const selectingCount = useMemo(
+    () => albums.filter((a) => a.workflow_status === "selecting").length,
     [albums]
   );
-  const lockedCount = useMemo(
-    () => albums.filter((a) => a.is_locked === 1).length,
+  const deliveredCount = useMemo(
+    () => albums.filter((a) => a.workflow_status === "delivered").length,
     [albums]
   );
   const portfolioCount = useMemo(
     () => albums.filter((a) => a.is_public_portfolio === 1).length,
     [albums]
   );
-  const albumsWithHearts = useMemo(
-    () => albums.filter((a) => a.hearted_count > 0).length,
+  const lockedCount = useMemo(
+    () => albums.filter((a) => a.is_locked === 1).length,
     [albums]
   );
+
+  // Monthly show statistics based on real shoot_date (auto-parsed from title or manual)
+  const nowDate = new Date();
+  const currentYearNum = nowDate.getFullYear();
+  const currentMonthNum = nowDate.getMonth() + 1;
+
+  const availableYears = useMemo(() => {
+    const set = new Set<number>([currentYearNum]);
+    for (const a of albums) {
+      const y = Number(getAlbumEffectiveShootDate(a).slice(0, 4));
+      if (Number.isInteger(y) && y >= 2000 && y <= 2099) {
+        set.add(y);
+      }
+    }
+    return Array.from(set).sort((a, b) => a - b);
+  }, [albums, currentYearNum]);
+
+  const [selectedYear, setSelectedYear] = useState<number>(() => {
+    if (initialAlbums.length > 0) {
+      const years = initialAlbums
+        .map((a) => Number(getAlbumEffectiveShootDate(a).slice(0, 4)))
+        .filter((y) => Number.isInteger(y) && y >= 2000 && y <= 2099);
+      if (years.length > 0) return Math.max(...years);
+    }
+    return currentYearNum;
+  });
+
+  const monthlyStats = useMemo(() => {
+    const months = Array.from({ length: 12 }, (_, idx) => ({
+      month: idx + 1,
+      key: `${selectedYear}-${String(idx + 1).padStart(2, "0")}`,
+      label: `T${idx + 1}`,
+      count: 0,
+      delivered: 0,
+      retouching: 0,
+    }));
+
+    for (const a of albums) {
+      const d = getAlbumEffectiveShootDate(a);
+      const y = Number(d.slice(0, 4));
+      const m = Number(d.slice(5, 7));
+      if (y === selectedYear && m >= 1 && m <= 12) {
+        months[m - 1].count += 1;
+        if (a.workflow_status === "delivered") months[m - 1].delivered += 1;
+        if (a.workflow_status === "retouching") months[m - 1].retouching += 1;
+      }
+    }
+
+    const totalYear = months.reduce((sum, item) => sum + item.count, 0);
+    const maxCount = Math.max(1, ...months.map((item) => item.count));
+    const peak = months.reduce(
+      (best, cur) => (cur.count > best.count ? cur : best),
+      months[0]
+    );
+    const activeMonths = months.filter((item) => item.count > 0).length;
+
+    const currentMonthKey = `${currentYearNum}-${String(currentMonthNum).padStart(2, "0")}`;
+    const thisMonthCount = albums.filter(
+      (a) => getAlbumEffectiveShootDate(a).slice(0, 7) === currentMonthKey
+    ).length;
+
+    const prevMonthDate = new Date(currentYearNum, currentMonthNum - 2, 1);
+    const prevMonthKey = `${prevMonthDate.getFullYear()}-${String(
+      prevMonthDate.getMonth() + 1
+    ).padStart(2, "0")}`;
+    const prevMonthCount = albums.filter(
+      (a) => getAlbumEffectiveShootDate(a).slice(0, 7) === prevMonthKey
+    ).length;
+
+    return {
+      months,
+      totalYear,
+      maxCount,
+      peak,
+      activeMonths,
+      thisMonthCount,
+      prevMonthCount,
+    };
+  }, [albums, selectedYear, currentYearNum, currentMonthNum]);
 
   const filteredAlbums = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -137,15 +227,27 @@ export function DashboardClient({
         if (!matchTitle && !matchClient) return false;
       }
 
-      if (statusFilter === "locked") return album.is_locked === 1;
-      if (statusFilter === "selecting") return album.is_locked === 0;
+      if (selectedMonthKey) {
+        const albumMonth = getAlbumEffectiveShootDate(album).slice(0, 7);
+        if (albumMonth !== selectedMonthKey) return false;
+      }
+
+      if (statusFilter === "retouching")
+        return album.workflow_status === "retouching";
+      if (statusFilter === "selecting")
+        return album.workflow_status === "selecting";
+      if (statusFilter === "delivered")
+        return album.workflow_status === "delivered";
       if (statusFilter === "portfolio") return album.is_public_portfolio === 1;
-      if (statusFilter === "expiring") return isExpiringSoon(album.expires_at);
       return true;
     });
 
     list = [...list].sort((a, b) => {
       switch (sortBy) {
+        case "shoot_newest":
+          return getAlbumEffectiveShootDate(b).localeCompare(
+            getAlbumEffectiveShootDate(a)
+          );
         case "oldest":
           return a.created_at.localeCompare(b.created_at);
         case "most_hearted":
@@ -159,7 +261,7 @@ export function DashboardClient({
     });
 
     return list;
-  }, [albums, search, statusFilter, sortBy]);
+  }, [albums, search, statusFilter, selectedMonthKey, sortBy]);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -178,8 +280,17 @@ export function DashboardClient({
               className="mt-1 text-sm"
               style={{ color: "var(--text-secondary)" }}
             >
-              {albums.length} album • {totalHearted} ảnh được khách thả tim
-              {lockedCount > 0 ? ` • ${lockedCount} album đã chốt` : ""}
+              {albums.length} album
+              {retouchingCount > 0 ? (
+                <>
+                  {" "}
+                  •{" "}
+                  <span className="font-semibold text-amber-400">
+                    {retouchingCount} cần retouch
+                  </span>
+                </>
+              ) : null}
+              {deliveredCount > 0 ? ` • ${deliveredCount} đã trả ảnh` : ""}
             </p>
           </div>
 
@@ -217,7 +328,8 @@ export function DashboardClient({
                 }}
                 aria-label="Sắp xếp album"
               >
-                <option value="newest">Sắp xếp: Mới nhất</option>
+                <option value="newest">Sắp xếp: Mới tạo</option>
+                <option value="shoot_newest">Sắp xếp: Ngày chụp mới nhất</option>
                 <option value="oldest">Sắp xếp: Cũ nhất</option>
                 <option value="most_hearted">Sắp xếp: Nhiều tim nhất</option>
                 <option value="name_asc">Sắp xếp: Tên A-Z</option>
@@ -276,141 +388,8 @@ export function DashboardClient({
           </div>
         </div>
 
-        {/* 4 Studio Overview KPI Cards */}
-        <section className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
-          <button
-            type="button"
-            onClick={() => setStatusFilter("all")}
-            className="group rounded-2xl border p-4 text-left transition-all hover:border-white/20 cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor:
-                statusFilter === "all"
-                  ? "var(--border-strong)"
-                  : "var(--border-subtle)",
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-xs font-medium"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Tổng album
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400">
-                <FolderKanban className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums">
-              {albums.length}
-            </div>
-            <p
-              className="mt-1 text-[11px] truncate"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {portfolioCount} đang hiện trên Portfolio
-            </p>
-          </button>
-
-          <div
-            className="rounded-2xl border p-4"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-xs font-medium"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Tổng số ảnh
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 text-sky-400">
-                <ImageIcon className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums">
-              {totalPhotos.toLocaleString("vi-VN")}
-            </div>
-            <p
-              className="mt-1 text-[11px] truncate"
-              style={{ color: "var(--text-muted)" }}
-            >
-              Đồng bộ từ Google Drive
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setSortBy("most_hearted")}
-            className="group rounded-2xl border p-4 text-left transition-all hover:border-red-500/35 cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor: "var(--border-subtle)",
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-xs font-medium"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Ảnh được thả tim
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e53935]/15 text-[#ef4444]">
-                <Heart className="h-4 w-4 fill-[#ef4444]" />
-              </span>
-            </div>
-            <div className="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums text-red-400">
-              {totalHearted.toLocaleString("vi-VN")}
-            </div>
-            <p
-              className="mt-1 text-[11px] truncate"
-              style={{ color: "var(--text-muted)" }}
-            >
-              Từ {albumsWithHearts} album đã có lựa chọn
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              setStatusFilter(statusFilter === "locked" ? "all" : "locked")
-            }
-            className="group rounded-2xl border p-4 text-left transition-all hover:border-emerald-500/40 cursor-pointer"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor:
-                statusFilter === "locked"
-                  ? "rgba(16,185,129,0.5)"
-                  : "var(--border-subtle)",
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span
-                className="text-xs font-medium"
-                style={{ color: "var(--text-secondary)" }}
-              >
-                Album đã chốt
-              </span>
-              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-400">
-                <CheckCircle2 className="h-4 w-4" />
-              </span>
-            </div>
-            <div className="mt-2.5 text-2xl sm:text-3xl font-extrabold tracking-tight tabular-nums text-emerald-400">
-              {lockedCount}
-            </div>
-            <p
-              className="mt-1 text-[11px] truncate"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {albums.length - lockedCount} album đang mở chọn
-            </p>
-          </button>
-        </section>
-
-        {/* Action & Filter Pills Bar - matching Shotpik, single-line scrollable on mobile */}
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+        {/* Action & Workflow Filter Pills Bar */}
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="flex items-center justify-between gap-2 sm:contents">
             <button
               type="button"
@@ -421,6 +400,15 @@ export function DashboardClient({
               <span>Tạo album</span>
             </button>
 
+            {albums.length > 0 && selectedMonthKey && (
+              <button
+                type="button"
+                onClick={() => setSelectedMonthKey(null)}
+                className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#e53935] px-4 py-2 text-xs font-semibold text-white hover:bg-[#ef4444] cursor-pointer"
+              >
+                <span>Hiện tất cả tháng</span>
+              </button>
+            )}
             {albums.length === 0 && (
               <button
                 type="button"
@@ -449,27 +437,39 @@ export function DashboardClient({
           >
             {(
               [
-                ["all", "Tất cả"],
-                ["selecting", "Đang chọn"],
-                ["portfolio", "Trên Portfolio"],
-                ["expiring", "Sắp hết hạn"],
-                ["locked", "Đã khoá"],
-              ] as [FilterStatus, string][]
-            ).map(([key, label]) => {
+                ["all", `Tất cả (${albums.length})`, false],
+                [
+                  "retouching",
+                  `Cần retouch (${retouchingCount})`,
+                  retouchingCount > 0,
+                ],
+                ["selecting", `Chờ chọn (${selectingCount})`, false],
+                ["delivered", `Đã trả ảnh (${deliveredCount})`, false],
+                ["portfolio", `Portfolio (${portfolioCount})`, false],
+              ] as [FilterStatus, string, boolean][]
+            ).map(([key, label, highlight]) => {
               const active = statusFilter === key;
               return (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setStatusFilter(key)}
-                  className="shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer"
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    highlight && !active ? "text-amber-400 font-semibold" : ""
+                  }`}
                   style={{
                     backgroundColor: active
-                      ? "var(--bg-pill-active)"
+                      ? key === "retouching"
+                        ? "#f59e0b"
+                        : "var(--bg-pill-active)"
                       : "transparent",
                     color: active
-                      ? "var(--text-primary)"
-                      : "var(--text-secondary)",
+                      ? key === "retouching"
+                        ? "#0b0b0d"
+                        : "var(--text-primary)"
+                      : highlight
+                        ? undefined
+                        : "var(--text-secondary)",
                   }}
                 >
                   {label}
@@ -477,7 +477,258 @@ export function DashboardClient({
               );
             })}
           </div>
+
+          {selectedMonthKey && (
+            <button
+              type="button"
+              onClick={() => setSelectedMonthKey(null)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-red-500/45 bg-red-500/15 px-3.5 text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/25 sm:order-3 cursor-pointer"
+            >
+              <span>
+                Tháng {Number(selectedMonthKey.slice(5, 7))}/
+                {selectedMonthKey.slice(0, 4)}
+              </span>
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
+
+        {/* Monthly Show Statistics Panel (Interactive Click-to-Filter Bar Chart) */}
+        {albums.length > 0 && (
+          <section
+            className="mt-5 rounded-2xl border p-4 sm:p-5"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#e53935]/15 text-[#ef4444]">
+                    <BarChart3 className="h-4 w-4" />
+                  </span>
+                  <h2 className="text-sm font-bold tracking-tight">
+                    Thống kê show theo tháng
+                  </h2>
+                </div>
+
+                {/* Concise real-world summary numbers */}
+                <div
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+                  style={{ color: "var(--text-secondary)" }}
+                >
+                  <span>
+                    Tháng {currentMonthNum}:{" "}
+                    <strong style={{ color: "var(--text-primary)" }}>
+                      {monthlyStats.thisMonthCount} show
+                    </strong>
+                    {monthlyStats.prevMonthCount > 0 && (
+                      <span className="ml-1 opacity-65">
+                        (T{currentMonthNum === 1 ? 12 : currentMonthNum - 1}:{" "}
+                        {monthlyStats.prevMonthCount})
+                      </span>
+                    )}
+                  </span>
+                  <span className="opacity-35">•</span>
+                  <span>
+                    Năm {selectedYear}:{" "}
+                    <strong style={{ color: "var(--text-primary)" }}>
+                      {monthlyStats.totalYear} show
+                    </strong>
+                  </span>
+                  {monthlyStats.peak && monthlyStats.peak.count > 0 && (
+                    <>
+                      <span className="hidden sm:inline opacity-35">•</span>
+                      <span className="hidden sm:inline">
+                        Cao điểm:{" "}
+                        <strong className="text-amber-400">
+                          Tháng {monthlyStats.peak.month} (
+                          {monthlyStats.peak.count} show)
+                        </strong>
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 ml-auto">
+                {/* Year Switcher */}
+                <div
+                  className="inline-flex h-8 items-center rounded-full border px-1"
+                  style={{
+                    backgroundColor: "var(--bg-surface-2)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedYear((y) => y - 1);
+                      setSelectedMonthKey(null);
+                    }}
+                    className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+                    title="Năm trước"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <span className="px-2 text-xs font-bold tabular-nums">
+                    {selectedYear}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={
+                      selectedYear >=
+                      Math.max(currentYearNum, ...availableYears)
+                    }
+                    onClick={() => {
+                      setSelectedYear((y) => y + 1);
+                      setSelectedMonthKey(null);
+                    }}
+                    className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/10 transition-colors disabled:opacity-30 cursor-pointer"
+                    title="Năm sau"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setStatsExpanded((v) => !v)}
+                  className="inline-flex h-8 items-center gap-1 rounded-full border px-2.5 text-[11px] font-medium transition-colors hover:bg-white/10 cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--bg-surface-2)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  {statsExpanded ? (
+                    <>
+                      <ChevronUp className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Thu gọn</span>
+                    </>
+                  ) : (
+                    <>
+                      <ChevronDown className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Mở biểu đồ</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {statsExpanded && (
+              <div className="mt-4">
+                <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5 sm:gap-2.5 items-end pt-2">
+                  {monthlyStats.months.map((m) => {
+                    const isSelected = selectedMonthKey === m.key;
+                    const isCurrentMonth =
+                      selectedYear === currentYearNum &&
+                      m.month === currentMonthNum;
+                    const heightPct =
+                      m.count > 0
+                        ? Math.max(
+                            18,
+                            Math.round((m.count / monthlyStats.maxCount) * 100)
+                          )
+                        : 8;
+
+                    return (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() =>
+                          setSelectedMonthKey((prev) =>
+                            prev === m.key ? null : m.key
+                          )
+                        }
+                        title={`Tháng ${m.month}/${selectedYear}: ${m.count} show${
+                          m.delivered > 0 ? ` (${m.delivered} đã trả)` : ""
+                        }${m.retouching > 0 ? ` • ${m.retouching} cần retouch` : ""}`}
+                        className={`group flex flex-col items-center rounded-xl px-1 py-2 transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-[#e53935]/15 ring-1 ring-[#e53935]/60"
+                            : "hover:bg-white/5"
+                        }`}
+                      >
+                        {/* Show Count */}
+                        <span
+                          className={`mb-1.5 text-[11px] font-bold tabular-nums ${
+                            m.count === 0
+                              ? "opacity-25"
+                              : isSelected
+                                ? "text-[#ff6b6b]"
+                                : ""
+                          }`}
+                          style={
+                            m.count > 0 && !isSelected
+                              ? { color: "var(--text-primary)" }
+                              : undefined
+                          }
+                        >
+                          {m.count}
+                        </span>
+
+                        {/* Bar Track */}
+                        <div className="flex h-16 sm:h-20 w-full max-w-[28px] items-end justify-center rounded-lg bg-white/[0.04] p-0.5">
+                          <div
+                            className={`w-full rounded-md transition-all duration-300 ${
+                              m.count === 0
+                                ? "bg-white/10"
+                                : isSelected
+                                  ? "bg-[#e53935] shadow-md shadow-red-600/35"
+                                  : isCurrentMonth
+                                    ? "bg-gradient-to-t from-[#e53935] to-[#ff6b6b]"
+                                    : "bg-gradient-to-t from-[#e53935]/65 to-[#ef4444]/90 group-hover:from-[#e53935] group-hover:to-[#ff6b6b]"
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+
+                        {/* Month Label */}
+                        <span
+                          className={`mt-1.5 text-[11px] font-semibold ${
+                            isSelected
+                              ? "text-[#ff6b6b]"
+                              : isCurrentMonth
+                                ? ""
+                                : "opacity-55 group-hover:opacity-90"
+                          }`}
+                          style={
+                            isCurrentMonth && !isSelected
+                              ? { color: "var(--text-primary)" }
+                              : undefined
+                          }
+                        >
+                          {m.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <span>
+                    Bấm vào cột bất kỳ để lọc danh sách show trong tháng đó (tự
+                    nhận diện ngày chụp theo tên album hoặc mục Tuỳ chỉnh).
+                  </span>
+                  {selectedMonthKey && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedMonthKey(null)}
+                      className="font-semibold text-red-400 hover:underline cursor-pointer"
+                    >
+                      Hiện tất cả tháng
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Empty State */}
         {filteredAlbums.length === 0 ? (
@@ -504,6 +755,15 @@ export function DashboardClient({
                 ? "Dán link thư mục Google Drive để tạo album đầu tiên gửi cho khách chọn ảnh, hoặc tạo nhanh 1 album mẫu để trải nghiệm."
                 : "Thử thay đổi từ khoá tìm kiếm hoặc bộ lọc phía trên."}
             </p>
+            {albums.length > 0 && selectedMonthKey && (
+              <button
+                type="button"
+                onClick={() => setSelectedMonthKey(null)}
+                className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#e53935] px-4 py-2 text-xs font-semibold text-white hover:bg-[#ef4444] cursor-pointer"
+              >
+                <span>Hiện tất cả tháng</span>
+              </button>
+            )}
             {albums.length === 0 && (
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                 <button
@@ -537,7 +797,6 @@ export function DashboardClient({
               const coverUrl = album.cover_photo
                 ? getClientPhotoUrl(album.cover_photo, 640)
                 : null;
-              const expiring = isExpiringSoon(album.expires_at);
 
               return (
                 <Link
@@ -569,24 +828,24 @@ export function DashboardClient({
                       </div>
                     )}
 
-                    {/* Top badges */}
+                    {/* Top badges: Workflow status + Portfolio */}
                     <div className="absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
+                      {album.workflow_status === "retouching" && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-bold text-black shadow">
+                          <Wand2 className="h-3 w-3" />
+                          Cần retouch
+                        </span>
+                      )}
+                      {album.workflow_status === "delivered" && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Đã trả ảnh
+                        </span>
+                      )}
                       {album.is_public_portfolio === 1 && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/90 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow">
                           <Globe className="h-3 w-3" />
                           Portfolio
-                        </span>
-                      )}
-                      {album.is_locked === 1 && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow">
-                          <Lock className="h-3 w-3" />
-                          Đã chốt
-                        </span>
-                      )}
-                      {expiring && album.is_locked === 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-2.5 py-0.5 text-[11px] font-semibold text-black shadow">
-                          <Clock className="h-3 w-3" />
-                          Sắp hết hạn
                         </span>
                       )}
                     </div>
@@ -663,8 +922,17 @@ export function DashboardClient({
                         {album.max_selections
                           ? `/${album.max_selections}`
                           : ""}{" "}
-                        ảnh được thả tim
+                        tim
                       </span>
+                      {album.edited_count > 0 && (
+                        <>
+                          {" "}
+                          •{" "}
+                          <span className="font-semibold text-emerald-400">
+                            {album.edited_count} đã chỉnh
+                          </span>
+                        </>
+                      )}
                     </p>
                     <div
                       className="mt-1 flex items-center gap-1.5 text-[11px]"

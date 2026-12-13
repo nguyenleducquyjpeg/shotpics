@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import {
+  DEFAULT_STUDIO_NAME,
   getAlbumPhotos,
   getAlbumWithStatsBySlug,
   getSetting,
@@ -19,7 +20,7 @@ export async function generateMetadata({
     getAlbumWithStatsBySlug(slug),
     getSetting("studio_name"),
   ]);
-  const studio = studioRaw || "Quy Studio";
+  const studio = studioRaw || DEFAULT_STUDIO_NAME;
   if (!album) {
     return { title: `Không tìm thấy album — ${studio}` };
   }
@@ -48,7 +49,7 @@ export default async function ClientGalleryPage({
     getAlbumPhotos(album.id),
     getSetting("studio_name"),
   ]);
-  const studioName = studioRaw || "Quy Studio";
+  const studioName = studioRaw || DEFAULT_STUDIO_NAME;
 
   return (
     <ClientGalleryView
@@ -63,7 +64,10 @@ export default async function ClientGalleryPage({
         locked_at: album.locked_at,
         locked_by: album.locked_by,
         expires_at: album.expires_at,
+        allow_download: album.allow_download,
+        workflow_status: album.workflow_status,
         photo_count: album.photo_count,
+        edited_count: album.edited_count,
         hearted_count: album.hearted_count,
         cover_photo: album.cover_photo,
       }}
