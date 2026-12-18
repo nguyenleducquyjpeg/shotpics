@@ -65,9 +65,9 @@ export function getClientPhotoDownloadUrl(photo: {
   direct_url: string | null;
 }): string {
   if (photo.direct_url) return photo.direct_url;
-  return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(
-    photo.drive_file_id
-  )}`;
+  // Same-origin streaming route with Content-Disposition: attachment so iOS & Android
+  // download directly to the phone instead of hijacking into the Google Drive mobile app.
+  return `/api/drive/download/${encodeURIComponent(photo.drive_file_id)}`;
 }
 
 export function stripFileExtension(filename: string): string {

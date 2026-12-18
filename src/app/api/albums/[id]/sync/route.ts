@@ -39,7 +39,43 @@ export async function POST(
   try {
     const apiKey = await getDriveApiKey();
     const fetched = await fetchDriveFolderImages(album.drive_folder_id, apiKey);
-    const syncStats = await syncAlbumPhotos(album.id, fetched.photos);
+    const syncStats = await syncAlbumPhotos(album.id, fetched.photos, "original");
+
+    let editedSync: {
+      added: number;
+      updated: number;
+      removed: number;
+      total: number;
+      method: "api" | "public_scrape";
+      warning?: string;
+    } | null = null;
+    let editedError: string | null = null;
+
+    // Also refresh the attached "Ảnh đã chỉnh" folder so 1-click "Cập nhật" always updates both tabs
+    if (album.edited_folder_id) {
+      try {
+        const fetchedEdited = await fetchDriveFolderImages(
+          album.edited_folder_id,
+          apiKey
+        );
+        const editedStats = await syncAlbumPhotos(
+          album.id,
+          fetchedEdited.photos,
+          "edited"
+        );
+        editedSync = {
+          ...editedStats,
+          method: fetchedEdited.method,
+          warning: fetchedEdited.warning,
+        };
+      } catch (err) {
+        editedError =
+          err instanceof Error
+            ? err.message
+            : "Không thể đồng bộ thư mục Ảnh đã chỉnh.";
+      }
+    }
+
     const [updatedAlbum, photos] = await Promise.all([
       getAlbumWithStatsById(album.id),
       getAlbumPhotos(album.id),
@@ -53,6 +89,8 @@ export async function POST(
         method: fetched.method,
         warning: fetched.warning,
       },
+      editedSync,
+      editedError,
     });
   } catch (err) {
     const message =

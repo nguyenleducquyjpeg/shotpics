@@ -46,6 +46,7 @@ import {
   buildWindowsFilterBat,
   formatSelectedFilenames,
   getAlbumEffectiveShootDate,
+  getClientPhotoDownloadUrl,
   getClientPhotoUrl,
   handleDriveImageError,
 } from "@/lib/client-utils";
@@ -347,12 +348,25 @@ export function AdminAlbumDetailClient({
       } else {
         setAlbum(data.album);
         setPhotos(data.photos);
-        pushToast(
-          "success",
-          `Cập nhật xong: ${data.sync.total} ảnh (+${data.sync.added} mới, -${data.sync.removed} đã xoá).`
-        );
+        if (data.editedSync) {
+          pushToast(
+            "success",
+            `Cập nhật xong: ${data.sync.total} ảnh gốc (+${data.sync.added}/-${data.sync.removed}) • ${data.editedSync.total} ảnh đã chỉnh (+${data.editedSync.added} mới, -${data.editedSync.removed} xoá).`
+          );
+        } else {
+          pushToast(
+            "success",
+            `Cập nhật xong: ${data.sync.total} ảnh (+${data.sync.added} mới, -${data.sync.removed} đã xoá).`
+          );
+        }
+        if (data.editedError) {
+          pushToast("error", `Ảnh đã chỉnh: ${data.editedError}`);
+        }
         if (data.sync.warning) {
           pushToast("info", data.sync.warning);
+        }
+        if (data.editedSync?.warning) {
+          pushToast("info", data.editedSync.warning);
         }
       }
     } catch {
@@ -446,7 +460,7 @@ export function AdminAlbumDetailClient({
       setCurrentPage(1);
       pushToast(
         "success",
-        `Đã đồng bộ ${data.sync.total} ảnh đã chỉnh! Khách mở lại link cũ sẽ thấy ngay tab "Ảnh đã chỉnh".`
+        `Đã đồng bộ ${data.sync.total} ảnh đã chỉnh (+${data.sync.added} mới, -${data.sync.removed} xoá)!`
       );
       if (data.sync.warning) pushToast("info", data.sync.warning);
     } catch {
@@ -1131,22 +1145,40 @@ export function AdminAlbumDetailClient({
                   </button>
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditedFolderInput(album.edited_folder_url || "");
-                    setEditedError("");
-                    setEditedModalOpen(true);
-                  }}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium hover:bg-white/10 cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--bg-surface)",
-                    borderColor: "var(--border-subtle)",
-                  }}
-                >
-                  <Wand2 className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>Đổi / Cập nhật thư mục đã chỉnh</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={syncingEdited || syncing}
+                    onClick={() => handleSyncEditedFolder()}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50 cursor-pointer"
+                    title="Tải lại danh sách ảnh mới up thêm từ thư mục Ảnh đã chỉnh trên Google Drive"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${
+                        syncingEdited ? "animate-spin" : ""
+                      }`}
+                    />
+                    <span>
+                      {syncingEdited ? "Đang đồng bộ..." : "Cập nhật ảnh mới"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditedFolderInput(album.edited_folder_url || "");
+                      setEditedError("");
+                      setEditedModalOpen(true);
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-medium hover:bg-white/10 cursor-pointer"
+                    style={{
+                      backgroundColor: "var(--bg-surface)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    <Wand2 className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Đổi thư mục</span>
+                  </button>
+                </div>
               )}
             </div>
 
@@ -1560,12 +1592,7 @@ export function AdminAlbumDetailClient({
                 const isHearted = !isEditedView && photo.is_hearted === 1;
                 const isCover = album.cover_photo_id === photo.id;
                 const globalIndex = (safePage - 1) * ADMIN_PAGE_SIZE + pageIdx;
-                const driveViewUrl =
-                  album.source === "google_drive"
-                    ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(
-                        photo.drive_file_id
-                      )}`
-                    : getClientPhotoUrl(photo, 2000);
+                const downloadUrl = getClientPhotoDownloadUrl(photo);
 
                 return (
                   <div
@@ -1642,12 +1669,13 @@ export function AdminAlbumDetailClient({
 
                     {/* Bottom-right: Circular white Download button */}
                     <a
-                      href={driveViewUrl}
-                      target="_blank"
-                      rel="noreferrer"
+                      href={downloadUrl}
+                      download={photo.filename}
+                      target={photo.direct_url ? "_blank" : undefined}
+                      rel={photo.direct_url ? "noreferrer" : undefined}
                       onClick={(e) => e.stopPropagation()}
                       className="absolute bottom-2.5 right-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow-md transition-transform hover:scale-105 hover:bg-white"
-                      title={`Tải ảnh gốc ${photo.filename}`}
+                      title={`Tải ảnh ${photo.filename}`}
                     >
                       <Download className="h-4 w-4" />
                     </a>

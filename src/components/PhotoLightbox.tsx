@@ -163,8 +163,9 @@ export function PhotoLightbox({
           {allowDownload && (
             <a
               href={getClientPhotoDownloadUrl(photo)}
-              target="_blank"
-              rel="noreferrer"
+              download={photo.filename}
+              target={photo.direct_url ? "_blank" : undefined}
+              rel={photo.direct_url ? "noreferrer" : undefined}
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/15 px-3 sm:px-3.5 text-xs font-semibold text-white hover:bg-white/25 transition-colors"
               title={`Tải ảnh gốc ${photo.filename}`}
             >
@@ -265,8 +266,9 @@ export function PhotoLightbox({
             allowDownload ? (
               <a
                 href={getClientPhotoDownloadUrl(photo)}
-                target="_blank"
-                rel="noreferrer"
+                download={photo.filename}
+                target={photo.direct_url ? "_blank" : undefined}
+                rel={photo.direct_url ? "noreferrer" : undefined}
                 className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/30 hover:bg-emerald-500 transition-colors"
               >
                 <Download className="h-4 w-4" />

@@ -600,6 +600,34 @@ export async function photoExistsByDriveFileId(
   return res.rows.length > 0;
 }
 
+export async function getPhotoDownloadMetaByDriveFileId(driveFileId: string): Promise<{
+  filename: string;
+  mime_type: string;
+  category: "original" | "edited";
+  allow_download: number;
+} | null> {
+  const db = await ensureInitialized();
+  const res = await db.execute({
+    sql: `
+      SELECT p.filename, p.mime_type, COALESCE(p.category, 'original') AS category,
+             COALESCE(a.allow_download, 1) AS allow_download
+      FROM photos p
+      INNER JOIN albums a ON a.id = p.album_id
+      WHERE p.drive_file_id = ?
+      LIMIT 1
+    `,
+    args: [driveFileId],
+  });
+  const row = res.rows[0];
+  if (!row) return null;
+  return {
+    filename: String(row.filename || "photo.jpg"),
+    mime_type: String(row.mime_type || "image/jpeg"),
+    category: row.category === "edited" ? "edited" : "original",
+    allow_download: Number(row.allow_download ?? 1),
+  };
+}
+
 export async function getAlbumPhotos(albumId: string): Promise<Photo[]> {
   const db = await ensureInitialized();
   const res = await db.execute({

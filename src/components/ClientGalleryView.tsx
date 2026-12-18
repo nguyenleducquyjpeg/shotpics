@@ -672,8 +672,9 @@ export function ClientGalleryView({
                         {showDownload && (
                           <a
                             href={getClientPhotoDownloadUrl(photo)}
-                            target="_blank"
-                            rel="noreferrer"
+                            download={photo.filename}
+                            target={photo.direct_url ? "_blank" : undefined}
+                            rel={photo.direct_url ? "noreferrer" : undefined}
                             onClick={(e) => e.stopPropagation()}
                             className={`flex h-8 w-8 items-center justify-center rounded-full shadow-md transition-transform hover:scale-105 ${
                               isEditedTab
